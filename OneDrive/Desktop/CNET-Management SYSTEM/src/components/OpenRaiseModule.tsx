@@ -1,0 +1,413 @@
+'use client';
+
+import React, { useState } from 'react';
+import { useApp } from '@/context/AppContext';
+import { Trophy, Award, Zap, CheckCircle2, ShieldCheck, Plus, HandMetal, AlertCircle, Sparkles, Trash2, Wifi, Activity, Users } from 'lucide-react';
+
+export const OpenRaiseModule: React.FC = () => {
+  const { openRaiseJobs, grabOpenRaiseJob, publishOpenRaiseJob, participationTransactions, currentUser, employees } = useApp();
+  const [showPublishModal, setShowPublishModal] = useState(false);
+  const [clientName, setClientName] = useState('');
+  const [address, setAddress] = useState('');
+  const [problem, setProblem] = useState('');
+  const [maxSlots, setMaxSlots] = useState('4');
+  const [toastMsg, setToastMsg] = useState('');
+
+  const [incentiveBonuses, setIncentiveBonuses] = useState<{ [techName: string]: { amount: number; note: string } }>({});
+  const [awardModalTech, setAwardModalTech] = useState<any>(null);
+  const [bonusAmount, setBonusAmount] = useState('');
+  const [bonusNote, setBonusNote] = useState('');
+
+  const isAdminOrOwnerOrHROrStaff = currentUser?.role === 'ADMIN' || currentUser?.role === 'OWNER' || currentUser?.role === 'HR' || currentUser?.role === 'OFFICE_STAFF';
+  const isTechnician = currentUser?.role === 'TECHNICIAN';
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 5000);
+  };
+
+  const handleGrabJob = (jobId: string) => {
+    grabOpenRaiseJob(jobId);
+    showToast(`Successfully grabbed Open Raise slot! +5 Participation Points credited.`);
+  };
+
+  const handleDeleteOpenRaiseJob = (jobId: string, ref: string) => {
+    if (!isAdminOrOwnerOrHROrStaff) {
+      alert('Permission denied.');
+      return;
+    }
+    if (confirm(`Are you sure you want to delete Open Raise job ${ref}?`)) {
+      const updated = openRaiseJobs.filter(j => j.id !== jobId);
+      localStorage.setItem('cnet_open_raise_jobs', JSON.stringify(updated));
+      window.location.reload();
+    }
+  };
+
+  const handlePublishSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const newJob = {
+      id: `or-${Date.now()}`,
+      jobReference: `OPEN-RAISE-${Math.floor(100 + Math.random() * 900)}`,
+      clientName,
+      address,
+      problemDetails: problem,
+      priority: 'PRIORITY',
+      status: 'AVAILABLE',
+      maxSlots: Number(maxSlots) || 1,
+      claims: []
+    };
+    publishOpenRaiseJob(newJob);
+    setShowPublishModal(false);
+    setClientName('');
+    setAddress('');
+    setProblem('');
+    setMaxSlots('4');
+    showToast(`Open Raise job successfully published with max ${maxSlots} installer slots!`);
+  };
+
+  const handleAwardBonus = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!awardModalTech) return;
+    setIncentiveBonuses({
+      ...incentiveBonuses,
+      [awardModalTech.fullName]: {
+        amount: Number(bonusAmount),
+        note: bonusNote || 'Special Performance Incentive from Management'
+      }
+    });
+    setAwardModalTech(null);
+    setBonusAmount('');
+    setBonusNote('');
+    showToast('Incentive bonus successfully awarded to technician!');
+  };
+
+  const technicians = employees.filter(e => e.role === 'TECHNICIAN' || e.department === 'Field');
+  const leaderboard = technicians.map(tech => {
+    const techTxs = participationTransactions.filter(t => t.techName === tech.fullName);
+    const totalPoints = techTxs.reduce((acc, t) => acc + Number(t.points || 0), 0);
+    const grabbedCount = techTxs.filter(t => t.type === 'GRAB_OPEN_RAISE').length;
+    const completedCount = techTxs.filter(t => t.type === 'COMPLETE_OPEN_RAISE').length;
+    const incentive = incentiveBonuses[tech.fullName] || { amount: 0, note: '' };
+
+    return {
+      ...tech,
+      grabbedCount,
+      completedCount,
+      totalPoints: Math.max(0, totalPoints),
+      incentiveAmount: incentive.amount,
+      incentiveNote: incentive.note
+    };
+  }).sort((a, b) => b.totalPoints - a.totalPoints);
+
+  const availableOpenRaise = openRaiseJobs.filter(j => j.status === 'AVAILABLE');
+
+  return (
+    <div className="space-y-8 w-full pb-12">
+      {toastMsg && (
+        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-sm font-bold flex items-center gap-3 shadow-lg animate-fadeIn">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
+      {/* Fiber-Optic Themed Header Banner */}
+      <div className="bg-gradient-to-r from-blue-900 via-indigo-950 to-slate-900 text-white p-8 rounded-3xl shadow-xl border border-blue-900/50 flex flex-col sm:flex-row items-center justify-between gap-6 relative overflow-hidden">
+        <div className="absolute right-0 top-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
+        <div className="space-y-2 relative z-10">
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-full text-xs font-bold">
+            <Wifi className="w-3.5 h-3.5 animate-pulse" /> Fiber-Optic Open Raise Grid • Max Installer Limits Enforced
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">Open Raise & Participation Point System</h2>
+          <p className="text-slate-300 text-sm max-w-xl">Set maximum installer quotas per repair job so slots automatically lock when filled.</p>
+        </div>
+        {isAdminOrOwnerOrHROrStaff && (
+          <div className="relative z-10 shrink-0">
+            <button
+              onClick={() => setShowPublishModal(true)}
+              style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
+              className="px-6 py-3.5 rounded-2xl text-xs font-extrabold shadow-lg shadow-blue-500/30 hover:bg-blue-700 transition-all flex items-center gap-2 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-white" />
+              <span>+ Publish Open Raise Job</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Available Open Raise Jobs Pool */}
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8 space-y-6">
+        <div className="flex items-center justify-between border-b pb-4">
+          <div>
+            <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+              <HandMetal className="w-5 h-5 text-amber-500" /> Available Open Raise Repair Pool
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">Technicians grab slots until maximum installer quota is reached.</p>
+          </div>
+          <span className="px-3 py-1 bg-amber-100 text-amber-800 font-bold rounded-full text-xs flex items-center gap-1.5 shrink-0">
+            <Activity className="w-3.5 h-3.5 text-amber-600 animate-pulse" /> {availableOpenRaise.length} Jobs Available
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {availableOpenRaise.length === 0 ? (
+            <div className="col-span-2 py-12 text-center text-slate-400 text-sm bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+              No Open Raise jobs available right now. Admin, HR, or Office Staff can publish new unassigned repair requests above.
+            </div>
+          ) : (
+            availableOpenRaise.map((job) => {
+              const currentClaims = job.claims || [];
+              const maxSlots = Number(job.maxSlots || 1);
+              const isFull = currentClaims.length >= maxSlots;
+
+              return (
+                <div key={job.id} className="bg-slate-50 border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4 hover:border-blue-400 transition-all relative group">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-extrabold text-blue-600 bg-blue-50 px-3 py-1 rounded-lg text-xs border border-blue-100">
+                      {job.jobReference}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-bold flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5" /> Slots: {currentClaims.length} / {maxSlots}
+                      </span>
+                      {isAdminOrOwnerOrHROrStaff && (
+                        <button
+                          onClick={() => handleDeleteOpenRaiseJob(job.id, job.jobReference)}
+                          className="p-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors cursor-pointer"
+                          title="Delete Open Raise Job"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h4 className="font-extrabold text-slate-900 text-base">{job.clientName}</h4>
+                    <p className="text-xs text-slate-500 mt-0.5">{job.address}</p>
+                    <p className="text-xs text-slate-700 bg-white p-3.5 rounded-xl border border-slate-200 mt-3 font-medium">
+                      <b>Issue:</b> {job.problemDetails}
+                    </p>
+                  </div>
+
+                  {isTechnician && (
+                    <button
+                      onClick={() => handleGrabJob(job.id)}
+                      disabled={isFull}
+                      style={{ backgroundColor: isFull ? '#94a3b8' : '#f59e0b', color: '#ffffff' }}
+                      className={`w-full py-3.5 rounded-2xl text-xs font-extrabold shadow-lg transition-all flex items-center justify-center gap-2 ${
+                        isFull ? 'cursor-not-allowed opacity-75' : 'hover:bg-amber-600 shadow-amber-500/20 cursor-pointer'
+                      }`}
+                    >
+                      <Zap className="w-4 h-4 text-white" />
+                      <span>{isFull ? 'QUOTA FILLED (MAX INSTALLERS REACHED)' : 'GRAB JOB NOW (+5 Points)'}</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Monthly Participation Leaderboard */}
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden w-full">
+        <div className="p-6 border-b border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-50/50">
+          <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <Trophy className="w-5 h-5 text-amber-500 shrink-0" />
+            <span>Monthly Leaderboard & Incentive Status</span>
+          </h3>
+          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider bg-white px-3 py-1 rounded-full border border-slate-200 shrink-0">
+            Ranked by Points
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse min-w-[700px]">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-bold tracking-wider">
+                <th className="p-4 sm:p-5">Rank</th>
+                <th className="p-4 sm:p-5">Technician Name</th>
+                <th className="p-4 sm:p-5">Grabbed</th>
+                <th className="p-4 sm:p-5">Completed</th>
+                <th className="p-4 sm:p-5">Total Points</th>
+                <th className="p-4 sm:p-5">Incentive Status</th>
+                {isAdminOrOwnerOrHROrStaff && <th className="p-4 sm:p-5 text-right">Management Action</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {leaderboard.map((tech, idx) => (
+                <tr key={tech.id} className={`hover:bg-slate-50/80 transition-colors ${tech.fullName === currentUser?.fullName ? 'bg-blue-50/60 font-semibold' : ''}`}>
+                  <td className="p-4 sm:p-5 font-black text-slate-700">
+                    {idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx + 1}`}
+                  </td>
+                  <td className="p-4 sm:p-5 font-bold text-slate-900 flex items-center gap-3">
+                    <div className="w-8 h-8 bg-blue-100 text-blue-700 rounded-xl flex items-center justify-center font-bold text-xs shadow-sm shrink-0">
+                      {tech.fullName[0]}
+                    </div>
+                    <span>{tech.fullName}</span>
+                    {tech.fullName === currentUser?.fullName && (
+                      <span className="bg-blue-600 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">You</span>
+                    )}
+                  </td>
+                  <td className="p-4 sm:p-5 font-mono font-bold text-slate-700">{tech.grabbedCount}</td>
+                  <td className="p-4 sm:p-5 font-mono font-bold text-slate-700">{tech.completedCount}</td>
+                  <td className="p-4 sm:p-5 font-mono font-black text-amber-600 text-base">{tech.totalPoints} PTS</td>
+                  <td className="p-4 sm:p-5 font-mono font-bold text-emerald-600">
+                    {tech.incentiveAmount > 0 ? (
+                      <div>
+                        <span className="text-emerald-700">₱{tech.incentiveAmount.toLocaleString()}.00</span>
+                        <span className="block text-[10px] text-slate-500 font-sans italic">{tech.incentiveNote}</span>
+                      </div>
+                    ) : (
+                      <span className="text-blue-600 font-bold bg-blue-50 px-3 py-1 rounded-full text-xs whitespace-nowrap">Awaiting Incentive</span>
+                    )}
+                  </td>
+                  {isAdminOrOwnerOrHROrStaff && (
+                    <td className="p-4 sm:p-5 text-right">
+                      <button
+                        onClick={() => setAwardModalTech(tech)}
+                        className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold shadow-md inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" /> Award Incentive
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Manual Incentive Bonus Modal */}
+      {awardModalTech && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-slate-100">
+            <h3 className="text-xl font-extrabold text-slate-900 mb-1">Award Incentive Bonus</h3>
+            <p className="text-xs text-slate-500 mb-6">Give a manual incentive cash bonus to <b>{awardModalTech.fullName}</b> based on performance.</p>
+
+            <form onSubmit={handleAwardBonus} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Bonus Amount (₱)</label>
+                <input
+                  type="number"
+                  value={bonusAmount}
+                  onChange={(e) => setBonusAmount(e.target.value)}
+                  required
+                  placeholder="e.g. 1500"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-mono font-semibold focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Appreciation Note / Reason</label>
+                <textarea
+                  value={bonusNote}
+                  onChange={(e) => setBonusNote(e.target.value)}
+                  rows={3}
+                  placeholder="e.g. Outstanding performance on Open Raise repair completion!"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm font-medium focus:outline-none focus:border-blue-500 resize-none"
+                ></textarea>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setAwardModalTech(null)}
+                  className="px-5 py-3 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
+                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer"
+                >
+                  Grant Incentive Bonus
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Publish Open Raise Job Modal with Max Slots */}
+      {showPublishModal && isAdminOrOwnerOrHROrStaff && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-slate-100">
+            <h3 className="text-xl font-extrabold text-slate-900 mb-1">Publish Open Raise Job</h3>
+            <p className="text-xs text-slate-500 mb-6">Create an unassigned repair task with a maximum installer quota limit.</p>
+
+            <form onSubmit={handlePublishSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Client Name</label>
+                <input
+                  type="text"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  required
+                  placeholder="Client full name"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Address / Location</label>
+                <input
+                  type="text"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  required
+                  placeholder="e.g. Brgy. San Jose, Tarlac City"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Maximum Installer Quota (Slots)</label>
+                <input
+                  type="number"
+                  value={maxSlots}
+                  onChange={(e) => setMaxSlots(e.target.value)}
+                  required
+                  min="1"
+                  max="20"
+                  placeholder="e.g. 4"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-mono font-semibold focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Problem Details</label>
+                <textarea
+                  value={problem}
+                  onChange={(e) => setProblem(e.target.value)}
+                  required
+                  rows={3}
+                  placeholder="e.g. Fiber optic cable cut, no LOS..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm font-medium focus:outline-none focus:border-blue-500 resize-none"
+                ></textarea>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setShowPublishModal(false)}
+                  className="px-5 py-3 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
+                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer"
+                >
+                  Publish Job
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
