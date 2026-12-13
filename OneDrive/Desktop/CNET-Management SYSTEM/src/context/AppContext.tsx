@@ -161,7 +161,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const savedUser = localStorage.getItem('cnet_logged_user');
       if (savedUser) { try { setCurrentUserState(JSON.parse(savedUser)); } catch (e) {} }
 
-      async function syncSupabaseMaster() {
+      const syncSupabaseMaster = async () => {
         try {
           // Sync Employees
           const { data: empData } = await supabase.from('employees').select('*');
@@ -226,7 +226,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } catch (err) {
           console.log('Supabase real-time sync operating in local offline fallback');
         }
-      }
+      };
       syncSupabaseMaster();
     }
   }, []);
