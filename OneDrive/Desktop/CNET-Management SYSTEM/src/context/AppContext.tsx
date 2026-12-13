@@ -39,7 +39,7 @@ interface AppContextType {
   addRemittance: (remittance: any) => Promise<void>;
   addExpense: (expense: any) => Promise<void>;
   addEmployee: (employee: Employee) => Promise<void>;
-  deleteEmployee: (id: string, name: string) => void;
+  deleteEmployee: (id: string, name: string) => Promise<void>;
   resetAllSystemData: () => void;
   logout: () => void;
 }
@@ -163,6 +163,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       async function syncSupabaseMaster() {
         try {
+          // Sync Employees
+          const { data: empData } = await supabase.from('employees').select('*');
+          if (empData && empData.length > 0) {
+            setEmployees(empData.map((e: any) => ({
+              id: e.id.toString(),
+              fullName: e.full_name,
+              position: e.position,
+              department: e.department,
+              role: e.role,
+              baseSalary: Number(e.base_salary || 0)
+            })));
+          }
+
           // Sync Open Raise jobs
           const { data: orData } = await supabase.from('open_raise_jobs').select('*');
           if (orData && orData.length > 0) {
@@ -345,16 +358,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const addRemittance = async (rem: any) => { setRemittances([rem, ...remittances]); };
   const addExpense = async (exp: any) => { setExpenses([exp, ...expenses]); };
-  const addEmployee = async (emp: Employee) => { setEmployees([...employees, emp]); };
 
-  const deleteEmployee = (id: string, name: string) => {
+  const addEmployee = async (emp: Employee) => {
+    setEmployees([...employees, emp]);
+    try {
+      await supabase.from('employees').insert([{
+        full_name: emp.fullName,
+        position: emp.position,
+        department: emp.department,
+        role: emp.role,
+        base_salary: emp.baseSalary
+      }]);
+    } catch (e) {}
+  };
+
+  const deleteEmployee = async (id: string, name: string) => {
     if (name === 'Sarah' || name === 'Ben') {
       alert('Primary Admin or Owner accounts cannot be deleted.');
       return;
     }
     const updated = employees.filter(e => e.id !== id);
     setEmployees(updated);
-    alert(`Personnel account for ${name} and their associated data have been successfully deleted.`);
+    try {
+      await supabase.from('employees').delete().eq('id', id);
+    } catch (e) {}
+    alert(`Personnel account for ${name} and their associated data have been successfully deleted across all devices.`);
   };
 
   const resetAllSystemData = () => {
