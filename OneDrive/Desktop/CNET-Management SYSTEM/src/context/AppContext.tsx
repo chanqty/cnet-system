@@ -50,6 +50,7 @@ const INITIAL_CORE_PERSONNEL: Employee[] = [
   { id: '3', fullName: 'Jenevieve Cayetona', position: 'HR', department: 'HR', role: 'HR', baseSalary: 30000 },
   { id: '4', fullName: 'Mc Loba', position: 'Office Staff', department: 'Operations', role: 'OFFICE_STAFF', baseSalary: 18000 },
   { id: '5', fullName: 'Jean Tacrutan', position: 'Office Staff', department: 'Operations', role: 'OFFICE_STAFF', baseSalary: 18000 },
+  { id: '21', fullName: 'Joel', position: 'Technician', department: 'Field', role: 'TECHNICIAN', baseSalary: 15000 },
   { id: '22', fullName: 'Christian Saruna', position: 'Developer', department: 'Field', role: 'TECHNICIAN', baseSalary: 15000 },
 ];
 
@@ -93,7 +94,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return [];
   });
 
-  // Open Raise jobs stored locally per device/browser session
   const [openRaiseJobs, setOpenRaiseJobs] = useState<any[]>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('cnet_open_raise_jobs');
@@ -164,7 +164,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
-  // Persist state locally per browser/device
+  // Persist state locally per device/browser session
   useEffect(() => {
     if (isMounted && typeof window !== 'undefined') {
       localStorage.setItem('cnet_dynamic_employees', JSON.stringify(employees));
@@ -275,7 +275,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const addRemittance = async (rem: any) => { setRemittances([rem, ...remittances]); };
   const addExpense = async (exp: any) => { setExpenses([exp, ...expenses]); };
-  const addEmployee = async (emp: Employee) => { setEmployees([...employees, emp]); };
+
+  const addEmployee = async (emp: Employee) => {
+    const updated = [...employees, emp];
+    setEmployees(updated);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('cnet_dynamic_employees', JSON.stringify(updated));
+    }
+  };
 
   const deleteEmployee = async (id: string, name: string) => {
     if (name === 'Sarah' || name === 'Ben') {
@@ -284,6 +291,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     const updated = employees.filter(e => e.id !== id);
     setEmployees(updated);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('cnet_dynamic_employees', JSON.stringify(updated));
+    }
     alert(`Personnel account for ${name} and their associated data have been successfully deleted.`);
   };
 
