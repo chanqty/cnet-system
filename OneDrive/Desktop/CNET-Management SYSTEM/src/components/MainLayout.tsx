@@ -22,6 +22,7 @@ import { TechnicianTimerModule } from './TechnicianTimerModule';
 import { TechnicianEarningsModule } from './TechnicianEarningsModule';
 import { TechnicianPerformanceModule } from './TechnicianPerformanceModule';
 import { OpenRaiseModule } from './OpenRaiseModule';
+import { PullToRefresh } from './PullToRefresh';
 
 export const MainLayout: React.FC = () => {
   const { currentUser, activeModule } = useApp();
@@ -75,20 +76,22 @@ export const MainLayout: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen bg-slate-100 overflow-hidden relative">
-      <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
-      {mobileOpen && (
-        <div
-          onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-sm"
-        ></div>
-      )}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Header setMobileOpen={setMobileOpen} />
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8 w-full">
-          {renderModule()}
-        </main>
+    <PullToRefresh>
+      <div className="flex h-screen bg-slate-100 overflow-hidden relative">
+        <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
+        {mobileOpen && (
+          <div
+            onClick={() => setMobileOpen(false)}
+            className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-sm"
+          ></div>
+        )}
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+          <Header setMobileOpen={setMobileOpen} />
+          <main className="flex-1 overflow-y-auto p-4 sm:p-8 w-full">
+            {renderModule()}
+          </main>
+        </div>
       </div>
-    </div>
+    </PullToRefresh>
   );
 };
