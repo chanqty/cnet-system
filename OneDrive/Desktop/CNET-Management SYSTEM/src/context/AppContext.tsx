@@ -154,16 +154,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  // Load after mount & Supabase sync
+  // Load after mount & Supabase sync across different devices/websites
   useEffect(() => {
     setIsMounted(true);
     if (typeof window !== 'undefined') {
       const savedUser = localStorage.getItem('cnet_logged_user');
       if (savedUser) { try { setCurrentUserState(JSON.parse(savedUser)); } catch (e) {} }
+
+      async function syncSupabaseMaster() {
+        try {
+          // Sync Open Raise jobs
+          const { data: orData } = await supabase.from('open_raise_jobs').select('*');
+          if (orData && orData.length > 0) {
+            setOpenRaiseJobs(orData.map((o: any) => ({
+              id: o.id.toString(),
+              jobReference: o.job_reference,
+              clientName: o.client_name,
+              address: o.address,
+              problemDetails: o.problem_details,
+              priority: o.priority || 'PRIORITY',
+              status: o.status || 'AVAILABLE',
+              maxSlots: Number(o.max_slots || 4),
+              claims: o.claims || []
+            })));
+          }
+
+          // Sync Participation Transactions
+          const { data: txData } = await supabase.from('participation_transactions').select('*');
+          if (txData && txData.length > 0) {
+            setParticipationTransactions(txData.map((t: any) => ({
+              id: t.id.toString(),
+              techName: t.tech_name,
+              type: t.type,
+              points: Number(t.points || 0),
+              description: t.description,
+              date: t.date
+            })));
+          }
+
+          // Sync Repair Jobs
+          const { data: jobData } = await supabase.from('repair_jobs').select('*');
+          if (jobData && jobData.length > 0) {
+            setRepairJobs(jobData.map((j: any) => ({
+              id: j.id.toString(),
+              jobReference: j.job_reference,
+              clientName: j.client_name,
+              address: j.address || 'Field Location',
+              problemDetails: j.problem_details,
+              priority: j.priority,
+              status: j.status,
+              assignedTechnician: j.assigned_technician,
+              timeIn: j.time_in,
+              timeOut: j.time_out,
+              repairNotes: j.repair_notes,
+              jobEarnings: j.job_earnings
+            })));
+          }
+        } catch (err) {
+          console.log('Supabase real-time sync operating in local offline fallback');
+        }
+      }
+      syncSupabaseMaster();
     }
   }, []);
 
-  // Persist state
+  // Persist state locally & push to Supabase
   useEffect(() => {
     if (isMounted && typeof window !== 'undefined') {
       localStorage.setItem('cnet_dynamic_employees', JSON.stringify(employees));
@@ -180,11 +235,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [employees, openRaiseJobs, participationTransactions, incentiveConfig, repairJobs, collections, remittances, expenses, currentUser, isMounted]);
 
-  const publishOpenRaiseJob = (job: any) => {
+  const publishOpenRaiseJob = async (job: any) => {
     setOpenRaiseJobs([job, ...openRaiseJobs]);
+    try {
+      await supabase.from('open_raise_jobs').insert([{
+        job_reference: job.jobReference,
+        client_name: job.clientName,
+        address: job.address,
+        problem_details: job.problemDetails,
+        priority: job.priority,
+        status: job.status,
+        max_slots: job.maxSlots,
+        claims: job.claims || []
+      }]);
+    } catch (e) {}
   };
 
-  const grabOpenRaiseJob = (jobId: string) => {
+  const grabOpenRaiseJob = async (jobId: string) => {
     if (!currentUser || currentUser.role !== 'TECHNICIAN') {
       alert('Only eligible technicians can grab Open Raise jobs.');
       return;
@@ -247,6 +314,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       date: new Date().toISOString().split('T')[0]
     };
     setParticipationTransactions([newTx, ...participationTransactions]);
+
+    try {
+      await supabase.from('open_raise_jobs').update({
+        claims: updatedClaims,
+        status: isFull ? 'FULLY_CLAIMED' : 'AVAILABLE'
+      }).eq('id', jobId);
+
+      await supabase.from('participation_transactions').insert([{
+        tech_name: newTx.techName,
+        type: newTx.type,
+        points: newTx.points,
+        description: newTx.description,
+        date: newTx.date
+      }]);
+    } catch (e) {}
   };
 
   const updateIncentiveConfig = (newConfig: { rank: number; bonus: number }[]) => {
