@@ -2,12 +2,13 @@
 
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { Clock, Play, CheckCircle2, Wrench, FileText, Plus, MapPin, DollarSign, MessageSquare, Send } from 'lucide-react';
+import { Clock, Play, CheckCircle2, Wrench, FileText, Plus, MapPin, DollarSign, MessageSquare, Send, Phone } from 'lucide-react';
 
 export const TechnicianTimerModule: React.FC = () => {
   const { repairJobs, addRepairJob, updateJobStatus, currentUser, participationTransactions } = useApp();
   const [showManualModal, setShowManualModal] = useState(false);
   const [clientName, setClientName] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
   const [location, setLocation] = useState('');
   const [problem, setProblem] = useState('');
 
@@ -21,7 +22,7 @@ export const TechnicianTimerModule: React.FC = () => {
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg('5000'), 5000);
+    setTimeout(() => setToastMsg(''), 5000);
   };
 
   const handleManualTimeInSubmit = (e: React.FormEvent) => {
@@ -32,6 +33,7 @@ export const TechnicianTimerModule: React.FC = () => {
       id: Date.now().toString(),
       jobReference: `EMERGENCY-${Math.floor(100 + Math.random() * 900)}`,
       clientName,
+      clientPhone: clientPhone.trim() || '+639123456789',
       address: location || 'Field Ad-Hoc Location',
       problemDetails: problem,
       priority: 'PRIORITY',
@@ -44,6 +46,7 @@ export const TechnicianTimerModule: React.FC = () => {
     addRepairJob(newJob);
     setShowManualModal(false);
     setClientName('');
+    setClientPhone('');
     setLocation('');
     setProblem('');
     showToast(`Emergency Field Time In recorded successfully at ${timeNow}!`);
@@ -143,11 +146,12 @@ export const TechnicianTimerModule: React.FC = () => {
   const handleSendSmsToCustomer = async (job: any) => {
     setSmsSendingId(job.id);
     try {
+      const recipientPhone = job.clientPhone || '+639123456789';
       const res = await fetch('/api/send-sms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          recipient: '+639123456789', // customer phone
+          recipient: recipientPhone,
           customerName: job.clientName,
           jobId: job.jobReference,
           technician: job.assignedTechnician || currentUser?.fullName || 'Technician',
@@ -156,8 +160,8 @@ export const TechnicianTimerModule: React.FC = () => {
       });
       const data = await res.json();
       if (data.success) {
-        job.smsStatus = 'SENT & DELIVERED';
-        showToast(`SMS successfully sent to ${job.clientName} via SMSAPI PH!`);
+        job.smsStatus = `SENT to ${recipientPhone}`;
+        showToast(`SMS successfully sent to ${job.clientName} (${recipientPhone}) via SMSAPI PH!`);
       } else {
         job.smsStatus = 'FALLBACK EMAIL ACTIVE';
         showToast(`SMSAPI PH gateway error: ${data.error}. Email fallback triggered.`);
@@ -248,6 +252,9 @@ export const TechnicianTimerModule: React.FC = () => {
 
                 <div>
                   <h4 className="font-extrabold text-slate-900 text-lg">{job.clientName}</h4>
+                  <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 font-mono">
+                    <Phone className="w-3.5 h-3.5 text-emerald-600" /> <span>{job.clientPhone || 'No phone provided'}</span>
+                  </p>
                   <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                     <MapPin className="w-3.5 h-3.5 text-blue-500" /> {job.address}
                   </p>
@@ -316,7 +323,7 @@ export const TechnicianTimerModule: React.FC = () => {
                         className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         <Send className="w-4 h-4" />
-                        <span>{isSending ? 'Sending SMS via SMSAPI PH...' : 'SEND SMS TO CUSTOMER'}</span>
+                        <span>{isSending ? 'Sending SMS via SMSAPI PH...' : `SEND SMS TO CUSTOMER (${job.clientPhone || '+639123456789'})`}</span>
                       </button>
                     </>
                   )}
@@ -327,12 +334,12 @@ export const TechnicianTimerModule: React.FC = () => {
         )}
       </div>
 
-      {/* Manual Emergency Field Time In Modal with Location */}
+      {/* Manual Emergency Field Time In Modal with Location & Phone */}
       {showManualModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fadeIn">
           <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-slate-100">
             <h3 className="text-xl font-extrabold text-slate-900 mb-1">Manual / Emergency Field Time In</h3>
-            <p className="text-xs text-slate-500 mb-6">Create an ad-hoc emergency repair ticket with location and Time In instantly.</p>
+            <p className="text-xs text-slate-500 mb-6">Create an ad-hoc emergency repair ticket with client phone and location instantly.</p>
 
             <form onSubmit={handleManualTimeInSubmit} className="space-y-4">
               <div>
@@ -345,6 +352,21 @@ export const TechnicianTimerModule: React.FC = () => {
                   placeholder="Enter client full name"
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Client Mobile Number (SMS)</label>
+                <div className="relative">
+                  <Phone className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
+                  <input
+                    type="text"
+                    value={clientPhone}
+                    onChange={(e) => setClientPhone(e.target.value)}
+                    required
+                    placeholder="e.g. 09123456789"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500 font-mono"
+                  />
+                </div>
               </div>
 
               <div>

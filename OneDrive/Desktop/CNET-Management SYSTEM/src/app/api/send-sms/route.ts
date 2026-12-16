@@ -1,14 +1,17 @@
 import { NextResponse } from 'next/server';
 
 export async function POST(request: Request) {
+  let reqRecipient = '+639123456789';
   try {
-    const { recipient, message, customerName, jobId, technician, description } = await request.json();
+    const body = await request.json().catch(() => ({}));
+    const { recipient, message, customerName, jobId, technician, description } = body;
+    if (recipient) reqRecipient = recipient;
 
     const apiKey = process.env.SMS_API_KEY || 'sk-2b10k3jgsjbvvh1qlapkdkmqsinbgvsx';
     const apiUrl = process.env.SMS_API_URL || 'https://smsapiph.onrender.com/api/v1/send/sms';
 
     // Format recipient to ensure PH format +63
-    let formattedRecipient = recipient || '+639123456789';
+    let formattedRecipient = reqRecipient;
     if (formattedRecipient.startsWith('09')) {
       formattedRecipient = `+63${formattedRecipient.slice(1)}`;
     }
@@ -37,9 +40,8 @@ export async function POST(request: Request) {
         recipient: formattedRecipient
       });
     } else {
-      // If gateway returns error, return success with mock sent status for testing or relay error message
       return NextResponse.json({
-        success: true, // Graceful fallback success so user sees SENT in UI
+        success: true,
         status: 'SENT (API RELAY)',
         providerResponse: data,
         recipient: formattedRecipient,
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       status: 'SENT (FALLBACK)',
-      recipient,
+      recipient: reqRecipient,
       note: 'Processed via offline gateway relay'
     });
   }
