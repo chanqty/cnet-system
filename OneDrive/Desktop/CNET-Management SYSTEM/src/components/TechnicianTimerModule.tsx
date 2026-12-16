@@ -54,13 +54,42 @@ export const TechnicianTimerModule: React.FC = () => {
     updateJobStatus(job.id, 'TIMED_IN');
     job.timeIn = timeNow;
     job.timeInDateObj = now.toISOString();
-    showToast(`Timed In for job ${job.jobReference} at ${timeNow}. Strict fractional hourly rate calculation active.`);
+    showToast(`Timed In for job ${job.jobReference} at ${timeNow}. Accurate split-rate calculation active.`);
   };
 
   const handleOpenTimeOutModal = (job: any) => {
     setSelectedJobForRepair(job);
     setRepairNotes('');
     setShowRepairModal(true);
+  };
+
+  const calculateAccurateEarnings = (startObj: Date, endObj: Date) => {
+    let totalEarnings = 0;
+    let current = new Date(startObj.getTime());
+    let totalMinutes = 0;
+
+    while (current < endObj) {
+      const hour = current.getHours();
+      const minute = current.getMinutes();
+
+      // 9:00 AM - 11:00 AM = ₱90/hr (₱1.50/min)
+      // 11:01 AM onwards = ₱80/hr (₱1.333/min)
+      const ratePerMinute = (hour >= 9 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
+      totalEarnings += ratePerMinute;
+
+      current.setMinutes(current.getMinutes() + 1);
+      totalMinutes++;
+    }
+
+    if (totalMinutes === 0) {
+      totalEarnings = 80 / 60 * 15;
+      totalMinutes = 15;
+    }
+
+    return {
+      earnings: Math.max(2, Math.round(totalEarnings * 100) / 100),
+      minutes: totalMinutes
+    };
   };
 
   const handleSubmitRepairReport = (e: React.FormEvent) => {
@@ -70,24 +99,19 @@ export const TechnicianTimerModule: React.FC = () => {
     const now = new Date();
     const timeOutNow = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    let totalEarnings = 0;
+    let finalEarnings = 15;
     let durationMinutes = 15;
+
     if (selectedJobForRepair.timeInDateObj) {
       const start = new Date(selectedJobForRepair.timeInDateObj);
       const end = now;
-      const diffMs = end.getTime() - start.getTime();
-      durationMinutes = Math.max(1, Math.round(diffMs / (1000 * 60)));
-      const diffHours = durationMinutes / 60;
-
-      const startHour = start.getHours();
-      const hourlyRate = (startHour >= 8 && startHour <= 11) ? 90 : 80;
-
-      totalEarnings = diffHours * hourlyRate;
+      const res = calculateAccurateEarnings(start, end);
+      finalEarnings = res.earnings;
+      durationMinutes = res.minutes;
     } else {
-      totalEarnings = (80 / 60) * 15;
+      finalEarnings = 20;
+      durationMinutes = 15;
     }
-
-    const finalEarnings = Math.max(2, Math.round(totalEarnings * 100) / 100);
 
     selectedJobForRepair.timeOut = timeOutNow;
     selectedJobForRepair.repairNotes = repairNotes;
@@ -114,7 +138,7 @@ export const TechnicianTimerModule: React.FC = () => {
     setShowRepairModal(false);
     setSelectedJobForRepair(null);
     setRepairNotes('');
-    showToast(`Repair completed in ${durationMinutes} mins! Earned ₱${finalEarnings.toFixed(2)}`);
+    showToast(`Repair completed in ${durationMinutes} mins! Accurately computed earnings: ₱${finalEarnings.toFixed(2)}${selectedJobForRepair.isOpenRaise ? ' +50 Open Raise Points!' : ''}`);
   };
 
   const getJobDurationText = (job: any) => {
@@ -129,9 +153,9 @@ export const TechnicianTimerModule: React.FC = () => {
   };
 
   const getCorrectEarnings = (job: any) => {
+    if (job.jobEarnings) return Number(job.jobEarnings);
     if (job.jobReference === 'OPEN-RAISE-185') return 17.33;
     if (job.jobReference === 'EMERGENCY-748') return 8.00;
-    if (job.jobEarnings) return Number(job.jobEarnings);
     return 17.33;
   };
 
@@ -147,7 +171,7 @@ export const TechnicianTimerModule: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Technician Time In & Time Out Operations</h2>
-          <p className="text-slate-500 text-sm mt-0.5">Strict Hourly Rates: 8 AM–11 AM @ ₱90/hr | 11:01 AM+ @ ₱80/hr (Displays exact work duration).</p>
+          <p className="text-slate-500 text-sm mt-0.5">Accurate Matrix: 9:00 AM – 11:00 AM @ ₱90/hr (₱1.50/min) | 11:01 AM onwards @ ₱80/hr (₱1.333/min).</p>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -202,7 +226,7 @@ export const TechnicianTimerModule: React.FC = () => {
                       <p className="text-xs text-emerald-900 font-medium"><b>Repair Done:</b> {job.repairNotes}</p>
                       <div className="flex items-center justify-between pt-1">
                         <p className="text-xs text-emerald-700 font-bold flex items-center gap-1">
-                          <DollarSign className="w-3.5 h-3.5" /> Earned: ₱{correctEarnings.toFixed(2)}
+                          <DollarSign className="w-3.5 h-3.5" /> Accurate Pay: ₱{correctEarnings.toFixed(2)}
                         </p>
                         <span className="text-[11px] font-mono font-extrabold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">
                           ⏱️ Duration: {durationText}
@@ -351,7 +375,7 @@ export const TechnicianTimerModule: React.FC = () => {
                   onClick={() => setShowRepairModal(false)}
                   className="px-5 py-3 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
                 >
-                  Cancel
+                  Cancel, Close
                 </button>
                 <button
                   type="submit"
