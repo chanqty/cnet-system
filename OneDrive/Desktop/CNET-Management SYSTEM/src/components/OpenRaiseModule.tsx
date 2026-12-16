@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { Trophy, Award, Zap, CheckCircle2, ShieldCheck, Plus, HandMetal, AlertCircle, Sparkles, Trash2, Wifi, Activity, Users } from 'lucide-react';
+import { Trophy, Award, Zap, CheckCircle2, ShieldCheck, Plus, HandMetal, AlertCircle, Sparkles, Trash2, Wifi, Activity, Users, History } from 'lucide-react';
 
 export const OpenRaiseModule: React.FC = () => {
   const { openRaiseJobs, grabOpenRaiseJob, publishOpenRaiseJob, participationTransactions, currentUser, employees } = useApp();
@@ -100,6 +100,7 @@ export const OpenRaiseModule: React.FC = () => {
   }).sort((a, b) => b.totalPoints - a.totalPoints);
 
   const availableOpenRaise = openRaiseJobs.filter(j => j.status === 'AVAILABLE');
+  const claimedOrHistoryJobs = openRaiseJobs.filter(j => (j.claims && j.claims.length > 0) || j.status === 'FULLY_CLAIMED');
 
   return (
     <div className="space-y-8 w-full pb-12">
@@ -115,10 +116,10 @@ export const OpenRaiseModule: React.FC = () => {
         <div className="absolute right-0 top-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
         <div className="space-y-2 relative z-10">
           <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-full text-xs font-bold">
-            <Wifi className="w-3.5 h-3.5 animate-pulse" /> Fiber-Optic Open Raise Grid • Max Installer Limits Enforced
+            <Wifi className="w-3.5 h-3.5 animate-pulse" /> Fiber-Optic Open Raise Grid • Claim History Active
           </div>
           <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">Open Raise & Participation Point System</h2>
-          <p className="text-slate-300 text-sm max-w-xl">Set maximum installer quotas per repair job so slots automatically lock when filled.</p>
+          <p className="text-slate-300 text-sm max-w-xl">Claim unassigned field repair tasks instantly, track claim history, and rank on the C-NET technician leaderboard.</p>
         </div>
         {isAdminOrOwnerOrHROrStaff && (
           <div className="relative z-10 shrink-0">
@@ -206,6 +207,65 @@ export const OpenRaiseModule: React.FC = () => {
               );
             })
           )}
+        </div>
+      </div>
+
+      {/* Open Raise Claim History & Audit Log */}
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden w-full">
+        <div className="p-6 border-b border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-50/50">
+          <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <History className="w-5 h-5 text-blue-600 shrink-0" />
+            <span>Open Raise Claim History & Technician Assignments</span>
+          </h3>
+          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider bg-white px-3 py-1 rounded-full border border-slate-200 shrink-0">
+            Audit Log
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse min-w-[700px]">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-bold tracking-wider">
+                <th className="p-4 sm:p-5">Job Reference</th>
+                <th className="p-4 sm:p-5">Client Name</th>
+                <th className="p-4 sm:p-5">Address</th>
+                <th className="p-4 sm:p-5">Claimed By Installers (Technicians)</th>
+                <th className="p-4 sm:p-5">Status / Quota</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {claimedOrHistoryJobs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-8 text-center text-slate-400 text-xs">
+                    No Open Raise claim history recorded yet. When technicians grab available jobs, their assignments will be logged here.
+                  </td>
+                </tr>
+              ) : (
+                claimedOrHistoryJobs.map((job) => (
+                  <tr key={job.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="p-4 sm:p-5 font-mono font-bold text-blue-600">{job.jobReference}</td>
+                    <td className="p-4 sm:p-5 font-semibold text-slate-800">{job.clientName}</td>
+                    <td className="p-4 sm:p-5 text-slate-600 text-xs">{job.address}</td>
+                    <td className="p-4 sm:p-5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(job.claims || []).map((techName: string, i: number) => (
+                          <span key={i} className="px-2.5 py-1 bg-blue-100 text-blue-800 rounded-lg text-xs font-extrabold inline-flex items-center gap-1">
+                            👷‍♂️ {techName}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="p-4 sm:p-5">
+                      <span className={`px-3 py-1 rounded-full text-xs font-bold ${
+                        job.status === 'FULLY_CLAIMED' ? 'bg-purple-100 text-purple-800' : 'bg-emerald-100 text-emerald-800'
+                      }`}>
+                        {job.status === 'FULLY_CLAIMED' ? 'Fully Claimed' : 'Active (Slots Open)'}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
