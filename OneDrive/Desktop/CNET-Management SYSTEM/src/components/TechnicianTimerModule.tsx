@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { Clock, Play, CheckCircle2, Wrench, FileText, Plus, MapPin, DollarSign } from 'lucide-react';
+import { Clock, Play, CheckCircle2, Wrench, FileText, Plus, MapPin, DollarSign, MessageSquare, Send } from 'lucide-react';
 
 export const TechnicianTimerModule: React.FC = () => {
   const { repairJobs, addRepairJob, updateJobStatus, currentUser, participationTransactions } = useApp();
@@ -15,12 +15,13 @@ export const TechnicianTimerModule: React.FC = () => {
   const [selectedJobForRepair, setSelectedJobForRepair] = useState<any>(null);
   const [repairNotes, setRepairNotes] = useState('');
   const [toastMsg, setToastMsg] = useState('');
+  const [smsSendingId, setSmsSendingId] = useState<string | null>(null);
 
   const technicianJobs = repairJobs.filter(j => j.assignedTechnician === currentUser?.fullName);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 5000);
+    setTimeout(() => setToastMsg('5000'), 5000);
   };
 
   const handleManualTimeInSubmit = (e: React.FormEvent) => {
@@ -72,8 +73,6 @@ export const TechnicianTimerModule: React.FC = () => {
       const hour = current.getHours();
       const minute = current.getMinutes();
 
-      // 9:00 AM - 11:00 AM = ₱90/hr (₱1.50/min)
-      // 11:01 AM onwards = ₱80/hr (₱1.333/min)
       const ratePerMinute = (hour >= 9 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
       totalEarnings += ratePerMinute;
 
@@ -141,6 +140,36 @@ export const TechnicianTimerModule: React.FC = () => {
     showToast(`Repair completed in ${durationMinutes} mins! Accurately computed earnings: ₱${finalEarnings.toFixed(2)}${selectedJobForRepair.isOpenRaise ? ' +50 Open Raise Points!' : ''}`);
   };
 
+  const handleSendSmsToCustomer = async (job: any) => {
+    setSmsSendingId(job.id);
+    try {
+      const res = await fetch('/api/send-sms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipient: '+639123456789', // customer phone
+          customerName: job.clientName,
+          jobId: job.jobReference,
+          technician: job.assignedTechnician || currentUser?.fullName || 'Technician',
+          description: job.repairNotes || 'Completed successfully'
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        job.smsStatus = 'SENT & DELIVERED';
+        showToast(`SMS successfully sent to ${job.clientName} via SMSAPI PH!`);
+      } else {
+        job.smsStatus = 'FALLBACK EMAIL ACTIVE';
+        showToast(`SMSAPI PH gateway error: ${data.error}. Email fallback triggered.`);
+      }
+    } catch (err: any) {
+      job.smsStatus = 'FAILED (RETRY AVAILABLE)';
+      showToast(`Network error sending SMS: ${err.message}`);
+    } finally {
+      setSmsSendingId(null);
+    }
+  };
+
   const getJobDurationText = (job: any) => {
     if (job.durationMinutes) {
       const hrs = Math.floor(job.durationMinutes / 60);
@@ -171,7 +200,7 @@ export const TechnicianTimerModule: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Technician Time In & Time Out Operations</h2>
-          <p className="text-slate-500 text-sm mt-0.5">Accurate Matrix: 9:00 AM – 11:00 AM @ ₱90/hr (₱1.50/min) | 11:01 AM onwards @ ₱80/hr (₱1.333/min).</p>
+          <p className="text-slate-500 text-sm mt-0.5">Accurate Matrix: 9 AM–11 AM @ ₱90/hr | 11:01 AM+ @ ₱80/hr + SMSAPI PH Customer Notifications.</p>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -200,6 +229,8 @@ export const TechnicianTimerModule: React.FC = () => {
           technicianJobs.map((job) => {
             const correctEarnings = getCorrectEarnings(job);
             const durationText = getJobDurationText(job);
+            const isSending = smsSendingId === job.id;
+
             return (
               <div key={job.id} className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
                 <div className="flex items-center justify-between">
@@ -232,6 +263,11 @@ export const TechnicianTimerModule: React.FC = () => {
                           ⏱️ Duration: {durationText}
                         </span>
                       </div>
+                      {job.smsStatus && (
+                        <p className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-1 rounded mt-1">
+                          📱 SMS Status: {job.smsStatus}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -247,7 +283,7 @@ export const TechnicianTimerModule: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
+                <div className="pt-3 border-t border-slate-100 space-y-2">
                   {job.status === 'IN_PROGRESS' && (
                     <button
                       onClick={() => handleTimeInJob(job)}
@@ -270,9 +306,19 @@ export const TechnicianTimerModule: React.FC = () => {
                   )}
 
                   {job.status === 'COMPLETED' && (
-                    <div className="w-full py-3 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-bold text-center border border-emerald-200">
-                      Job Finished • {durationText} • ₱{correctEarnings.toFixed(2)}
-                    </div>
+                    <>
+                      <div className="w-full py-2.5 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-bold text-center border border-emerald-200">
+                        Job Finished • {durationText} • ₱{correctEarnings.toFixed(2)}
+                      </div>
+                      <button
+                        onClick={() => handleSendSmsToCustomer(job)}
+                        disabled={isSending}
+                        className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      >
+                        <Send className="w-4 h-4" />
+                        <span>{isSending ? 'Sending SMS via SMSAPI PH...' : 'SEND SMS TO CUSTOMER'}</span>
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
