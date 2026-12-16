@@ -5,7 +5,7 @@ import { useApp } from '@/context/AppContext';
 import { Trophy, Award, Zap, CheckCircle2, ShieldCheck, Plus, HandMetal, AlertCircle, Sparkles, Trash2, Wifi, Activity, Users, History, Phone } from 'lucide-react';
 
 export const OpenRaiseModule: React.FC = () => {
-  const { openRaiseJobs, grabOpenRaiseJob, publishOpenRaiseJob, participationTransactions, currentUser, employees } = useApp();
+  const { openRaiseJobs, grabOpenRaiseJob, publishOpenRaiseJob, deleteOpenRaiseJob, participationTransactions, currentUser, employees } = useApp();
   const [showPublishModal, setShowPublishModal] = useState(false);
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
@@ -32,15 +32,14 @@ export const OpenRaiseModule: React.FC = () => {
     showToast(`Successfully grabbed Open Raise slot! +5 Participation Points credited.`);
   };
 
-  const handleDeleteOpenRaiseJob = (jobId: string, ref: string) => {
+  const handleDeleteJobClick = async (jobId: string, ref: string) => {
     if (!isAdminOrOwnerOrHROrStaff) {
       alert('Permission denied.');
       return;
     }
     if (confirm(`Are you sure you want to delete Open Raise job ${ref}?`)) {
-      const updated = openRaiseJobs.filter(j => j.id !== jobId);
-      localStorage.setItem('cnet_open_raise_jobs', JSON.stringify(updated));
-      window.location.reload();
+      await deleteOpenRaiseJob(jobId);
+      showToast(`Open Raise job ${ref} successfully deleted.`);
     }
   };
 
@@ -175,7 +174,7 @@ export const OpenRaiseModule: React.FC = () => {
                       </span>
                       {isAdminOrOwnerOrHROrStaff && (
                         <button
-                          onClick={() => handleDeleteOpenRaiseJob(job.id, job.jobReference)}
+                          onClick={() => handleDeleteJobClick(job.id, job.jobReference)}
                           className="p-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors cursor-pointer"
                           title="Delete Open Raise Job"
                         >
@@ -188,7 +187,7 @@ export const OpenRaiseModule: React.FC = () => {
                   <div>
                     <h4 className="font-extrabold text-slate-900 text-base">{job.clientName}</h4>
                     <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
-                      <Phone className="w-3.5 h-3.5 text-emerald-600" /> <span>{job.clientPhone || 'No phone provided'}</span>
+                      <Phone className="w-3.5 h-3.5 text-emerald-600" /> <span>{job.clientPhone || job.client_phone || 'No phone provided'}</span>
                     </p>
                     <p className="text-xs text-slate-500 mt-0.5">{job.address}</p>
                     <p className="text-xs text-slate-700 bg-white p-3.5 rounded-xl border border-slate-200 mt-3 font-medium">
@@ -251,7 +250,7 @@ export const OpenRaiseModule: React.FC = () => {
                     <td className="p-4 sm:p-5 font-mono font-bold text-blue-600">{job.jobReference}</td>
                     <td className="p-4 sm:p-5">
                       <span className="font-semibold text-slate-800 block">{job.clientName}</span>
-                      <span className="text-xs font-mono text-emerald-600">{job.clientPhone || 'No phone'}</span>
+                      <span className="text-xs font-mono text-emerald-600">{job.clientPhone || job.client_phone || 'No phone'}</span>
                     </td>
                     <td className="p-4 sm:p-5 text-slate-600 text-xs">{job.address}</td>
                     <td className="p-4 sm:p-5">
