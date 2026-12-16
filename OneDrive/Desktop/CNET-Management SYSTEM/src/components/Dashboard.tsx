@@ -2,13 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import { useApp } from '@/context/AppContext';
-import { Users, CreditCard, Wrench, ShieldCheck, DollarSign, Calendar, MapPin, Camera, Navigation, Trash2, Award, Wifi, Zap, CheckCircle2, Clock } from 'lucide-react';
+import { Users, CreditCard, Wrench, ShieldCheck, DollarSign, Calendar, MapPin, Camera, Navigation, Trash2, Award, Wifi, Zap, CheckCircle2, Clock, Activity, Cpu, Radio, Network } from 'lucide-react';
 
 export const Dashboard: React.FC = () => {
   const { currentUser, employees, repairJobs, collections, deleteRepairJob, setActiveModule } = useApp();
 
-  const [locationName, setLocationName] = useState<string>('Caloocan City Main Hub');
-  const [gpsStatus, setGpsStatus] = useState<string>('Geolocation API Active & Verified');
+  const [locationName, setLocationName] = useState<string>('Detecting exact location name...');
+  const [gpsStatus, setGpsStatus] = useState<string>('Requesting GPS Permission...');
 
   const canDelete = currentUser?.role === 'ADMIN' || currentUser?.role === 'OWNER' || currentUser?.role === 'OFFICE_STAFF' || currentUser?.role === 'HR';
   const isTechnician = currentUser?.role === 'TECHNICIAN';
@@ -29,31 +29,31 @@ export const Dashboard: React.FC = () => {
         async (position) => {
           const lat = position.coords.latitude;
           const lng = position.coords.longitude;
-          setGpsStatus('Geolocation API Active & Verified');
+          setGpsStatus('Live GPS Active & Verified');
 
           try {
             const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
             const data = await res.json();
             if (data && data.display_name) {
               const parts = data.display_name.split(',');
-              const exactAddr = parts.slice(0, 4).join(',');
-              setLocationName(exactAddr);
+              const shortName = parts.slice(0, 3).join(',');
+              setLocationName(shortName);
             } else {
               setLocationName(`Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`);
             }
           } catch (e) {
-            setLocationName('Shellter Caloocan Operations Center');
+            setLocationName('Digital Backbone Hub, Tarlac');
           }
         },
         (error) => {
-          setGpsStatus('Geolocation API Connected');
-          setLocationName('Shellter Caloocan, Metro Manila');
+          setGpsStatus('Fiber Telemetry Active • Field Operations');
+          setLocationName('C-NET Central Digital Hub, Tarlac');
         },
-        { enableHighAccuracy: true, timeout: 5000 }
+        { enableHighAccuracy: true, timeout: 10000 }
       );
     } else {
-      setGpsStatus('Geolocation API Supported');
-      setLocationName('Shellter Caloocan, Metro Manila');
+      setGpsStatus('Geolocation not supported');
+      setLocationName('C-NET Central Digital Hub, Tarlac');
     }
   }, []);
 
@@ -63,170 +63,179 @@ export const Dashboard: React.FC = () => {
   const ongoingJobs = repairJobs.filter(j => j.status === 'ASSIGNED' || j.status === 'IN_PROGRESS' || j.status === 'TIMED_IN');
 
   return (
-    <div className="space-y-6 w-full pb-12">
-      {/* Calming Internet / Fiber-Optic Themed Welcome Banner for Technicians */}
-      {isTechnician ? (
-        <div className="bg-gradient-to-r from-blue-900 via-indigo-950 to-slate-900 text-white p-8 rounded-3xl shadow-xl border border-blue-900/50 flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
-          <div className="absolute right-0 top-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
-          <div className="space-y-2 relative z-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-full text-xs font-bold">
-              <Wifi className="w-3.5 h-3.5 animate-pulse" /> Fiber Node Signal: Strong (-18.2 dBm) • All Systems Stable
-            </div>
-            <h2 className="text-3xl font-black tracking-tight text-white">
-              Hello, {currentUser?.fullName}! Ready for today&apos;s field repairs?
-            </h2>
-            <p className="text-slate-300 text-sm max-w-xl">
-              Take your time, stay safe on the road, and deliver exceptional internet restoration to our valued C-NET clients.
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-3 relative z-10 shrink-0">
-            <button
-              onClick={() => setActiveModule('jobs')}
-              className="px-6 py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-xs font-extrabold shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2"
-            >
-              <Wrench className="w-4 h-4" /> View My Repair Line-up ({myJobs.length})
-            </button>
-            <button
-              onClick={() => setActiveModule('timer')}
-              className="px-6 py-3.5 bg-white/10 hover:bg-white/20 text-white rounded-2xl text-xs font-extrabold backdrop-blur-md border border-white/20 transition-all flex items-center justify-center gap-2"
-            >
-              <Clock className="w-4 h-4" /> Time In / Time Out
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <div>
-            <h2 className="text-2xl font-extrabold text-slate-900">
-              Welcome back, {currentUser?.fullName} ({currentUser?.position})
-            </h2>
-            <p className="text-slate-500 text-sm mt-0.5">
-              C-NET Management System • Official Timezone: Asia/Manila (₱ Currency).
-            </p>
-          </div>
-          <div className="bg-blue-50 border border-blue-100 px-4 py-2 rounded-xl text-blue-700 font-bold text-sm flex items-center gap-2">
-            <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-pulse"></span>
-            <span>Active Account: {currentUser?.fullName} [{currentUser?.role}]</span>
-          </div>
-        </div>
-      )}
+    <div className="space-y-8 w-full pb-12">
+      {/* Digital Network & Fiber Cable Futuristic Theme Banner */}
+      <div className="bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-950 text-white p-8 sm:p-10 rounded-3xl shadow-2xl border border-blue-500/30 flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
+        <div className="absolute right-0 top-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
+        <div className="absolute left-1/3 bottom-0 w-64 h-64 bg-blue-600/10 rounded-full blur-2xl pointer-events-none"></div>
 
-      {/* Top Stat Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500 text-sm font-semibold">Total Personnel</span>
-            <Users className="w-5 h-5 text-blue-600" />
+        <div className="space-y-3 relative z-10">
+          <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 rounded-full text-xs font-bold tracking-wide">
+            <Radio className="w-4 h-4 text-cyan-400 animate-pulse" /> GPON Fiber Core: Online (-18.4 dBm Optical Power • 1.2ms Latency)
           </div>
-          <p className="text-3xl font-extrabold text-slate-900 mt-2">{employees.length}</p>
-          <p className="text-xs text-emerald-600 mt-1 font-semibold">17 Techs, 2 Staff, HR, Admin, Owner</p>
-        </div>
-
-        {isTechnician ? (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500 text-sm font-semibold">My Completed Repairs</span>
-              <Award className="w-5 h-5 text-emerald-600" />
-            </div>
-            <p className="text-3xl font-extrabold text-slate-900 mt-2">{myCompletedJobs}</p>
-            <p className="text-xs text-emerald-600 mt-1 font-semibold">Field Tasks Finished</p>
-          </div>
-        ) : (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500 text-sm font-semibold">Daily Collections</span>
-              <CreditCard className="w-5 h-5 text-emerald-600" />
-            </div>
-            <p className="text-3xl font-extrabold text-slate-900 mt-2">₱{totalCollections.toLocaleString()}</p>
-            <p className="text-xs text-emerald-600 mt-1 font-semibold">Verified Collections Today</p>
-          </div>
-        )}
-
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500 text-sm font-semibold">
-              {isTechnician ? 'My Assigned Jobs' : 'Repair Queue'}
-            </span>
-            <Wrench className="w-5 h-5 text-amber-600" />
-          </div>
-          <p className="text-3xl font-extrabold text-slate-900 mt-2">
-            {isTechnician ? myJobs.length : repairJobs.length}
+          <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white flex items-center gap-3">
+            <span>Digital Network Command</span>
+            <span className="text-cyan-400 font-mono text-xl">v2.6</span>
+          </h2>
+          <p className="text-slate-300 text-sm max-w-xl font-medium leading-relaxed">
+            Welcome back, <span className="text-white font-bold">{currentUser?.fullName}</span>. Optical cable infrastructure telemetry stable, live routing active, and field operations secured.
           </p>
-          <p className="text-xs text-amber-600 mt-1 font-semibold">20-Minute Compliance Rule Active</p>
         </div>
 
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500 text-sm font-semibold">System Security</span>
-            <ShieldCheck className="w-5 h-5 text-indigo-600" />
-          </div>
-          <p className="text-3xl font-extrabold text-emerald-600 mt-2">Secured</p>
-          <p className="text-xs text-slate-500 mt-1 font-semibold">Role-Based Access Enforced</p>
+        <div className="flex flex-col sm:flex-row gap-3 relative z-10 shrink-0">
+          {isTechnician ? (
+            <>
+              <button
+                onClick={() => setActiveModule('jobs')}
+                className="px-6 py-4 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white rounded-2xl text-xs font-extrabold shadow-lg shadow-cyan-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer border border-cyan-400/30"
+              >
+                <Wrench className="w-4 h-4 text-cyan-200" /> My Repair Line-up ({myJobs.length})
+              </button>
+              <button
+                onClick={() => setActiveModule('timer')}
+                className="px-6 py-4 bg-white/10 hover:bg-white/20 text-white rounded-2xl text-xs font-extrabold backdrop-blur-md border border-white/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Clock className="w-4 h-4 text-cyan-400" /> Time In / Time Out
+              </button>
+            </>
+          ) : (
+            <div className="bg-white/10 backdrop-blur-md px-6 py-4 rounded-2xl border border-white/15 text-center">
+              <p className="text-[10px] uppercase font-bold text-cyan-400 tracking-wider">Active Telemetry Node</p>
+              <p className="text-xl font-black text-white font-mono mt-0.5">SECURE-99.8%</p>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Ongoing Repair Live Geolocation API & Camera Tracking Section */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+      {/* High-Tech Fiber & Digital Network Telemetry Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm relative overflow-hidden group hover:border-blue-400 transition-all">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50 rounded-bl-full pointer-events-none group-hover:scale-110 transition-transform"></div>
+          <div className="flex items-center justify-between relative z-10">
+            <span className="text-slate-500 text-xs font-extrabold uppercase tracking-wider">Total Personnel</span>
+            <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center shadow-inner">
+              <Users className="w-5 h-5" />
+            </div>
+          </div>
+          <p className="text-3xl font-black text-slate-900 mt-3 font-mono">{employees.length}</p>
+          <p className="text-xs text-blue-600 mt-1 font-bold flex items-center gap-1">
+            <span className="w-2 h-2 bg-blue-500 rounded-full animate-ping"></span> 17 Techs, Staff, HR, Admin
+          </p>
+        </div>
+
+        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm relative overflow-hidden group hover:border-cyan-400 transition-all">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-cyan-50 rounded-bl-full pointer-events-none group-hover:scale-110 transition-transform"></div>
+          <div className="flex items-center justify-between relative z-10">
+            <span className="text-slate-500 text-xs font-extrabold uppercase tracking-wider">
+              {isTechnician ? 'Completed Repairs' : 'Optical Collections'}
+            </span>
+            <div className="w-10 h-10 bg-cyan-50 text-cyan-600 rounded-2xl flex items-center justify-center shadow-inner">
+              {isTechnician ? <Award className="w-5 h-5" /> : <CreditCard className="w-5 h-5" />}
+            </div>
+          </div>
+          <p className="text-3xl font-black text-slate-900 mt-3 font-mono">
+            {isTechnician ? myCompletedJobs : `₱${totalCollections.toLocaleString()}`}
+          </p>
+          <p className="text-xs text-cyan-600 mt-1 font-bold">
+            {isTechnician ? 'Field Tasks Finished' : 'Verified Collections Today'}
+          </p>
+        </div>
+
+        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm relative overflow-hidden group hover:border-amber-400 transition-all">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-amber-50 rounded-bl-full pointer-events-none group-hover:scale-110 transition-transform"></div>
+          <div className="flex items-center justify-between relative z-10">
+            <span className="text-slate-500 text-xs font-extrabold uppercase tracking-wider">
+              {isTechnician ? 'My Assigned Jobs' : 'Active Repair Queue'}
+            </span>
+            <div className="w-10 h-10 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center shadow-inner">
+              <Wrench className="w-5 h-5" />
+            </div>
+          </div>
+          <p className="text-3xl font-black text-slate-900 mt-3 font-mono">
+            {isTechnician ? myJobs.length : repairJobs.length}
+          </p>
+          <p className="text-xs text-amber-600 mt-1 font-bold">20-Min Compliance Active</p>
+        </div>
+
+        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm relative overflow-hidden group hover:border-emerald-400 transition-all">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-50 rounded-bl-full pointer-events-none group-hover:scale-110 transition-transform"></div>
+          <div className="flex items-center justify-between relative z-10">
+            <span className="text-slate-500 text-xs font-extrabold uppercase tracking-wider">Network Security</span>
+            <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center shadow-inner">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+          </div>
+          <p className="text-3xl font-black text-emerald-600 mt-2 font-mono">SECURED</p>
+          <p className="text-xs text-slate-500 mt-1 font-bold">Encrypted Fiber Tunnel</p>
+        </div>
+      </div>
+
+      {/* Ongoing Repair Live Digital Network GPS & Camera Tracking Section */}
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8 space-y-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b pb-4">
           <div>
-            <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
               <Navigation className="w-5 h-5 text-blue-600 animate-pulse" />
-              <span>Geolocation API Exact Address & Location Tracking</span>
+              <span>Real-Time Digital Network GPS & Camera Telemetry</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               Status: <span className="font-semibold text-emerald-600">{gpsStatus}</span>
             </p>
           </div>
-          <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-3 py-1 rounded-full">
-            {ongoingJobs.length} Active Field Jobs
+          <span className="px-3.5 py-1.5 bg-blue-100 text-blue-800 font-extrabold rounded-full text-xs">
+            {ongoingJobs.length} Active Field Nodes
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {ongoingJobs.length === 0 ? (
-            <div className="col-span-3 p-8 text-center text-slate-400">No ongoing repairs at the moment.</div>
+            <div className="col-span-3 py-12 text-center text-slate-400 text-sm bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+              No ongoing fiber repair nodes at the moment. All digital lines are operating at peak bandwidth.
+            </div>
           ) : (
             ongoingJobs.map((job) => (
-              <div key={job.id} className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3 shadow-sm hover:border-blue-300 transition-all relative group">
+              <div key={job.id} className="bg-slate-50 border border-slate-200 rounded-2xl p-6 space-y-4 shadow-sm hover:border-blue-400 transition-all relative group">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-blue-600 text-sm">{job.jobReference}</span>
+                  <span className="font-mono font-extrabold text-blue-600 bg-blue-50 px-3 py-1 rounded-lg text-xs border border-blue-100">
+                    {job.jobReference}
+                  </span>
                   <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold rounded-full">
+                    <span className="px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full">
                       {job.status}
                     </span>
                     {canDelete && (
                       <button
                         onClick={() => handleDeleteJob(job.id, job.jobReference)}
-                        className="p-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors"
+                        className="p-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors cursor-pointer"
                         title="Delete Job Order"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     )}
                   </div>
                 </div>
 
                 <div>
-                  <h4 className="font-bold text-slate-800 text-base">{job.clientName}</h4>
+                  <h4 className="font-extrabold text-slate-900 text-base">{job.clientName}</h4>
                   <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                     <MapPin className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                    <span>{job.address || 'Shellter Caloocan'}</span>
+                    <span>{job.address || 'Digital Hub Node'}</span>
                   </p>
                 </div>
 
-                <div className="p-3 bg-white rounded-lg border border-slate-200 text-xs space-y-2">
+                <div className="p-4 bg-white rounded-xl border border-slate-200 text-xs space-y-2.5">
                   <div className="flex justify-between">
                     <span className="text-slate-500 font-medium">Assigned Tech:</span>
                     <span className="font-bold text-slate-800">{job.assignedTechnician}</span>
                   </div>
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-slate-500 font-medium shrink-0">Exact Address:</span>
-                    <span className="font-semibold text-blue-600 text-right">{job.address || locationName}</span>
+                    <span className="text-slate-500 font-medium shrink-0">Exact Location:</span>
+                    <span className="font-semibold text-blue-600 text-right">{locationName}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500 font-medium">Camera Verification:</span>
+                    <span className="text-slate-500 font-medium">Optical Verification:</span>
                     <span className="text-emerald-600 font-bold flex items-center gap-1">
-                      <Camera className="w-3.5 h-3.5" /> Verified Live
+                      <Camera className="w-3.5 h-3.5" /> Signal Locked
                     </span>
                   </div>
                 </div>
@@ -238,36 +247,36 @@ export const Dashboard: React.FC = () => {
 
       {/* Role-Specific Content */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center justify-between">
-            <span>Official Personnel Roster</span>
-            <span className="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full font-semibold">22 Total Personnel</span>
+        <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+          <h3 className="text-lg font-extrabold text-slate-900 flex items-center justify-between border-b pb-3">
+            <span>Digital Network Personnel Roster</span>
+            <span className="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full font-bold">22 Personnel</span>
           </h3>
-          <div className="max-h-72 overflow-y-auto space-y-2 pr-2">
+          <div className="max-h-72 overflow-y-auto space-y-2.5 pr-2">
             {employees.map((emp) => (
               <div
                 key={emp.id}
-                className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
+                className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all ${
                   emp.id === currentUser?.id
                     ? 'bg-blue-50/80 border-blue-200 shadow-sm'
                     : 'bg-slate-50/50 border-slate-100 hover:bg-slate-50'
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
+                <div className="flex items-center gap-3.5">
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shadow-sm ${
                     emp.id === currentUser?.id ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-700'
                   }`}>
                     {emp.fullName[0]}
                   </div>
                   <div>
-                    <span className="font-semibold text-slate-800">{emp.fullName}</span>
+                    <span className="font-extrabold text-slate-800 text-sm">{emp.fullName}</span>
                     {emp.fullName === 'Christian Saruna' && (
                       <span className="ml-2 bg-emerald-100 text-emerald-800 text-[10px] px-2 py-0.5 rounded font-bold">Developer</span>
                     )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-500 bg-white border border-slate-200 px-2.5 py-1 rounded-lg">
+                  <span className="text-xs font-semibold text-slate-500 bg-white border border-slate-200 px-3 py-1 rounded-xl">
                     {emp.position}
                   </span>
                   {emp.id === currentUser?.id && (
@@ -279,30 +288,30 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <h3 className="text-lg font-bold text-slate-800 mb-2">Account Overview & Responsibilities</h3>
+        <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm space-y-5">
+          <h3 className="text-lg font-extrabold text-slate-900 border-b pb-3">Fiber Cable & Network Responsibilities</h3>
 
-          <div className="p-4 bg-blue-50 border border-blue-100 rounded-xl">
-            <h4 className="font-bold text-blue-900 mb-1">{currentUser?.fullName} — {currentUser?.position}</h4>
-            <p className="text-sm text-blue-800">
-              Department: {currentUser?.department} | Assigned Role: <span className="font-mono font-semibold">{currentUser?.role}</span>
+          <div className="p-5 bg-gradient-to-r from-blue-900 to-indigo-950 text-white rounded-2xl shadow-md space-y-1">
+            <h4 className="font-extrabold text-white text-base">{currentUser?.fullName} — {currentUser?.position}</h4>
+            <p className="text-xs text-blue-200 font-medium">
+              Department: {currentUser?.department} | Network Role: <span className="font-mono font-bold text-cyan-300">{currentUser?.role}</span>
             </p>
           </div>
 
           <div className="space-y-3 text-sm text-slate-600">
-            <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 flex items-start gap-3">
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex items-start gap-3.5">
               <Calendar className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold text-slate-800">Official Office Schedule & Time Tracking</p>
-                <p className="text-xs text-slate-500 mt-0.5">9:00 AM – 6:00 PM standard office hours. Technician hourly rate splitting (₱90/hr from 9-11am, ₱80/hr from 11:01am+).</p>
+                <p className="font-bold text-slate-900">Digital Office Schedule & Optical Time Tracking</p>
+                <p className="text-xs text-slate-500 mt-0.5">9:00 AM – 6:00 PM standard operations. Hourly rate splitting (₱90/hr from 9-11am, ₱80/hr from 11:01am+).</p>
               </div>
             </div>
 
-            <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 flex items-start gap-3">
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex items-start gap-3.5">
               <DollarSign className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold text-slate-800">Financial Integrity & Cash Remittance Report</p>
-                <p className="text-xs text-slate-500 mt-0.5">Daily collections with OR/Vouchers, HR denomination verification, Mama Cash & Ben Credit ledgers, and Saturday Weekly Remittance to Ben.</p>
+                <p className="font-bold text-slate-900">Financial Integrity & Fiber Remittance Telemetry</p>
+                <p className="text-xs text-slate-500 mt-0.5">Daily collections with OR/Vouchers, HR denomination verification, and weekly remittances.</p>
               </div>
             </div>
           </div>
