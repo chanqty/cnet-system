@@ -65,7 +65,7 @@ export const OpenRaiseModule: React.FC = () => {
     setAddress('');
     setProblem('');
     setMaxSlots('4');
-    showToast(`Open Raise job successfully published with client phone & max ${maxSlots} slots!`);
+    showToast(`Open Raise job successfully published with client mobile number & max ${maxSlots} slots!`);
   };
 
   const handleAwardBonus = (e: React.FormEvent) => {

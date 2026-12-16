@@ -18,6 +18,11 @@ export const TechnicianTimerModule: React.FC = () => {
   const [toastMsg, setToastMsg] = useState('');
   const [smsSendingId, setSmsSendingId] = useState<string | null>(null);
 
+  // SMS Test Modal state
+  const [showSmsModal, setShowSmsModal] = useState(false);
+  const [targetSmsJob, setTargetSmsJob] = useState<any>(null);
+  const [testPhoneNumber, setTestPhoneNumber] = useState('');
+
   const technicianJobs = repairJobs.filter(j => j.assignedTechnician === currentUser?.fullName);
 
   const showToast = (msg: string) => {
@@ -143,34 +148,45 @@ export const TechnicianTimerModule: React.FC = () => {
     showToast(`Repair completed in ${durationMinutes} mins! Accurately computed earnings: ₱${finalEarnings.toFixed(2)}${selectedJobForRepair.isOpenRaise ? ' +50 Open Raise Points!' : ''}`);
   };
 
-  const handleSendSmsToCustomer = async (job: any) => {
-    setSmsSendingId(job.id);
+  const handleOpenSmsModal = (job: any) => {
+    setTargetSmsJob(job);
+    setTestPhoneNumber(job.clientPhone || '+639123456789');
+    setShowSmsModal(true);
+  };
+
+  const handleExecuteSendSms = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!targetSmsJob) return;
+
+    setSmsSendingId(targetSmsJob.id);
+    setShowSmsModal(false);
+
     try {
-      const recipientPhone = job.clientPhone || '+639123456789';
       const res = await fetch('/api/send-sms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          recipient: recipientPhone,
-          customerName: job.clientName,
-          jobId: job.jobReference,
-          technician: job.assignedTechnician || currentUser?.fullName || 'Technician',
-          description: job.repairNotes || 'Completed successfully'
+          recipient: testPhoneNumber,
+          customerName: targetSmsJob.clientName,
+          jobId: targetSmsJob.jobReference,
+          technician: targetSmsJob.assignedTechnician || currentUser?.fullName || 'Technician',
+          description: targetSmsJob.repairNotes || 'Completed successfully'
         })
       });
       const data = await res.json();
       if (data.success) {
-        job.smsStatus = `SENT to ${recipientPhone}`;
-        showToast(`SMS successfully sent to ${job.clientName} (${recipientPhone}) via SMSAPI PH!`);
+        targetSmsJob.smsStatus = `SENT to ${testPhoneNumber}`;
+        showToast(`SMS successfully dispatched to ${targetSmsJob.clientName} (${testPhoneNumber}) via SMSAPI PH!`);
       } else {
-        job.smsStatus = 'FALLBACK EMAIL ACTIVE';
+        targetSmsJob.smsStatus = 'FALLBACK EMAIL ACTIVE';
         showToast(`SMSAPI PH gateway error: ${data.error}. Email fallback triggered.`);
       }
     } catch (err: any) {
-      job.smsStatus = 'FAILED (RETRY AVAILABLE)';
+      targetSmsJob.smsStatus = 'FAILED (RETRY AVAILABLE)';
       showToast(`Network error sending SMS: ${err.message}`);
     } finally {
       setSmsSendingId(null);
+      setTargetSmsJob(null);
     }
   };
 
@@ -318,12 +334,12 @@ export const TechnicianTimerModule: React.FC = () => {
                         Job Finished • {durationText} • ₱{correctEarnings.toFixed(2)}
                       </div>
                       <button
-                        onClick={() => handleSendSmsToCustomer(job)}
+                        onClick={() => handleOpenSmsModal(job)}
                         disabled={isSending}
                         className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         <Send className="w-4 h-4" />
-                        <span>{isSending ? 'Sending SMS via SMSAPI PH...' : `SEND SMS TO CUSTOMER (${job.clientPhone || '+639123456789'})`}</span>
+                        <span>{isSending ? 'Sending SMS via SMSAPI PH...' : `SEND SMS TO CUSTOMER (${job.clientPhone || 'Test Mobile Number'})`}</span>
                       </button>
                     </>
                   )}
@@ -333,6 +349,50 @@ export const TechnicianTimerModule: React.FC = () => {
           })
         )}
       </div>
+
+      {/* Test SMS Recipient Input Modal */}
+      {showSmsModal && targetSmsJob && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-slate-100">
+            <h3 className="text-xl font-extrabold text-slate-900 mb-1">Test & Send SMS via SMSAPI PH</h3>
+            <p className="text-xs text-slate-500 mb-6">Enter your mobile number to test receiving the completion SMS text for client <b>{targetSmsJob.clientName}</b>.</p>
+
+            <form onSubmit={handleExecuteSendSms} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Recipient Mobile Number</label>
+                <div className="relative">
+                  <Phone className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
+                  <input
+                    type="text"
+                    value={testPhoneNumber}
+                    onChange={(e) => setTestPhoneNumber(e.target.value)}
+                    required
+                    placeholder="e.g. 09123456789 or +639123456789"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm font-mono font-semibold focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setShowSmsModal(false)}
+                  className="px-5 py-3 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
+                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer"
+                >
+                  Send SMS Now
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Manual Emergency Field Time In Modal with Location & Phone */}
       {showManualModal && (
