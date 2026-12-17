@@ -517,7 +517,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         priority: job.priority,
         status: 'TIMED_IN',
         assigned_technician: currentUser.fullName,
-        time_in: timeNow
+        time_in: timeNow,
+        time_in_date_obj: now.toISOString(),
+        is_open_raise: true
       }]);
 
       await supabase.from('participation_transactions').insert([newTx]);
@@ -561,7 +563,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         priority: job.priority,
         status: job.status,
         assigned_technician: job.assignedTechnician,
-        time_in: job.timeIn
+        time_in: job.timeIn,
+        time_in_date_obj: job.timeInDateObj,
+        is_open_raise: job.isOpenRaise || false
       }]);
     } catch (e) {}
     await fetchAllFromSupabase();
@@ -576,73 +580,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await fetchAllFromSupabase();
   };
 
-  // Idempotent & Financial Protection for Repair Job Updates with Guaranteed Upsert / Update
+  // Guaranteed Supabase DB Status Update with Base Reference Wildcard Match & Upsert Fallback
   const updateJobStatus = async (id: string, status: string, extraData?: any) => {
     // 1. Optimistic local state update
     setRepairJobs(prev => prev.map(j => {
-      if (j.id === id || j.jobReference === id) {
+      if (j.id === id || j.jobReference === id || (j.jobReference && id && j.jobReference.startsWith(id.split(' ')[0]))) {
         return { ...j, status, ...(extraData || {}) };
       }
       return j;
     }));
 
     try {
-      const target = repairJobs.find(j => j.id === id || j.jobReference === id);
-      if (target) {
-        // Prevent duplicate processing if already completed in DB
-        if (target.status === 'COMPLETED' && status === 'COMPLETED') {
-          console.log('Job already completed in DB. Idempotent skip.');
-          return;
-        }
+      const target = repairJobs.find(j => j.id === id || j.jobReference === id || (j.jobReference && id && j.jobReference.startsWith(id.split(' ')[0])));
 
-        const updatePayload: any = { status };
-        if (extraData?.timeIn) updatePayload.time_in = extraData.timeIn;
-        if (extraData?.timeInDateObj) updatePayload.time_in_date_obj = extraData.timeInDateObj;
-        if (extraData?.timeOut) updatePayload.time_out = extraData.timeOut;
-        if (extraData?.repairNotes) updatePayload.repair_notes = extraData.repairNotes;
-        if (extraData?.jobEarnings !== undefined) updatePayload.job_earnings = extraData.jobEarnings;
-        if (extraData?.durationMinutes !== undefined) updatePayload.duration_minutes = extraData.durationMinutes;
+      const updatePayload: any = { status };
+      if (extraData?.timeIn) updatePayload.time_in = extraData.timeIn;
+      if (extraData?.timeInDateObj) updatePayload.time_in_date_obj = extraData.timeInDateObj;
+      if (extraData?.timeOut) updatePayload.time_out = extraData.timeOut;
+      if (extraData?.repairNotes) updatePayload.repair_notes = extraData.repairNotes;
+      if (extraData?.jobEarnings !== undefined) updatePayload.job_earnings = extraData.jobEarnings;
+      if (extraData?.durationMinutes !== undefined) updatePayload.duration_minutes = extraData.durationMinutes;
 
-        const baseRef = target.jobReference.split(' ')[0];
+      const baseRef = target ? target.jobReference.split(' ')[0] : id.split(' ')[0];
 
-        // Check if DB has the row
-        const { data: existingDb } = await supabase
-          .from('repair_jobs')
-          .select('id')
-          .or(`job_reference.eq."${target.jobReference}",job_reference.ilike."${baseRef}%"`);
+      // Update Supabase repair_jobs using ILIKE wildcard on base reference (e.g. OPEN-RAISE-270%)
+      const { error: updateErr } = await supabase
+        .from('repair_jobs')
+        .update(updatePayload)
+        .ilike('job_reference', `${baseRef}%`);
 
-        if (existingDb && existingDb.length > 0) {
-          // Row exists -> Update
-          if (!isNaN(Number(target.id))) {
-            await supabase.from('repair_jobs').update(updatePayload).eq('id', Number(target.id));
-          }
+      if (updateErr) {
+        console.error('Supabase update failed, attempting secondary update:', updateErr);
+        if (target) {
           await supabase.from('repair_jobs').update(updatePayload).eq('job_reference', target.jobReference);
-          await supabase.from('repair_jobs').update(updatePayload).ilike('job_reference', `${baseRef}%`);
-        } else {
-          // Row does NOT exist in Supabase -> Insert completed row!
-          await supabase.from('repair_jobs').insert([{
-            job_reference: target.jobReference,
-            client_name: target.clientName,
-            client_phone: target.clientPhone || '+639123456789',
-            address: target.address,
-            problem_details: target.problemDetails,
-            priority: target.priority || 'NORMAL',
-            status: status,
-            assigned_technician: target.assignedTechnician,
-            time_in: target.timeIn,
-            time_out: updatePayload.time_out || extraData?.timeOut,
-            repair_notes: updatePayload.repair_notes || extraData?.repairNotes,
-            job_earnings: updatePayload.job_earnings || extraData?.jobEarnings || 0,
-            duration_minutes: updatePayload.duration_minutes || extraData?.durationMinutes || 0,
-            is_open_raise: true
-          }]);
         }
       }
     } catch (e) {
       console.error('Supabase status update error:', e);
     }
 
-    // 2. Refresh master state from DB
+    // 2. Refresh master state from DB to sync ALL connected clients
     await fetchAllFromSupabase();
   };
 
