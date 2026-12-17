@@ -183,7 +183,7 @@ export const OperationsModule: React.FC = () => {
                         <span className={`px-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1 ${
                           job.status === 'PENDING_ACCEPTANCE' ? 'bg-amber-100 text-amber-800 animate-pulse' :
                           job.status === 'IN_PROGRESS' ? 'bg-blue-100 text-blue-800' :
-                          job.status === 'TIMED_IN' ? 'bg-purple-100 text-purple-800 animate-pulse' :
+                          job.status === 'TIMED_IN' ? 'bg-purple-100 text-purple-800' :
                           'bg-emerald-100 text-emerald-700'
                         }`}>
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -222,9 +222,10 @@ export const OperationsModule: React.FC = () => {
                       {isTechnician && job.status === 'TIMED_IN' && job.assignedTechnician === currentUser?.fullName && (
                         <button
                           onClick={() => handleOpenTimeOutModal(job)}
-                          className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition-all animate-bounce cursor-pointer"
+                          style={{ backgroundColor: '#9333ea', color: '#ffffff' }}
+                          className="px-4 py-2 rounded-xl text-xs font-extrabold shadow-md shadow-purple-500/20 hover:bg-purple-700 hover:scale-102 transition-all cursor-pointer flex items-center gap-1.5"
                         >
-                          <Clock className="w-3.5 h-3.5" />
+                          <Clock className="w-3.5 h-3.5 text-white" />
                           <span>Time Out & Report</span>
                         </button>
                       )}
