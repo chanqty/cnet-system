@@ -77,12 +77,37 @@ const INITIAL_INCENTIVE_CONFIG = [
   { rank: 5, bonus: 200 },
 ];
 
-export const computeStrictShiftEarnings = (timeInIso: string | null, timeOutIso: string | null) => {
-  if (!timeInIso || !timeOutIso) {
-    return { earnings: 1.50, minutes: 1 };
+export const parseTimeToDate = (timeStr: string | null | undefined): Date => {
+  if (!timeStr) return new Date();
+
+  // If it's already an ISO string or full date string (e.g. "2026-12-17T16:05:00.000Z")
+  const parsed = new Date(timeStr);
+  if (!isNaN(parsed.getTime())) {
+    return parsed;
   }
-  const start = new Date(timeInIso);
-  const end = new Date(timeOutIso);
+
+  // If it's a time string like "04:05 PM" or "16:05"
+  const now = new Date();
+  const match = timeStr.match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
+  if (match) {
+    let hours = parseInt(match[1], 10);
+    const minutes = parseInt(match[2], 10);
+    const ampm = match[4];
+    if (ampm) {
+      if (ampm.toUpperCase() === 'PM' && hours < 12) hours += 12;
+      if (ampm.toUpperCase() === 'AM' && hours === 12) hours = 0;
+    }
+    now.setHours(hours, minutes, 0, 0);
+    return now;
+  }
+
+  return new Date();
+};
+
+export const computeStrictShiftEarnings = (timeInStr: string | null | undefined, timeOutStr: string | null | undefined) => {
+  const start = parseTimeToDate(timeInStr);
+  const end = timeOutStr ? parseTimeToDate(timeOutStr) : new Date();
+
   let totalEarnings = 0;
   let current = new Date(start.getTime());
   let totalMinutes = 0;

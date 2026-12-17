@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useApp } from '@/context/AppContext';
+import { useApp, computeStrictShiftEarnings } from '@/context/AppContext';
 import { Wrench, Plus, User, AlertCircle, FileText, CheckCircle2, Trash2, Check, Clock, Play } from 'lucide-react';
 
 export const OperationsModule: React.FC = () => {
@@ -61,16 +61,19 @@ export const OperationsModule: React.FC = () => {
     if (!selectedJobForRepair) return;
 
     const timeOutNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const computed = computeStrictShiftEarnings(selectedJobForRepair.timeInDateObj || selectedJobForRepair.timeIn, timeOutNow);
 
     await updateJobStatus(selectedJobForRepair.id, 'COMPLETED', {
       timeOut: timeOutNow,
-      repairNotes
+      repairNotes,
+      jobEarnings: computed.earnings,
+      durationMinutes: computed.minutes
     });
 
     setShowRepairModal(false);
     setSelectedJobForRepair(null);
     setRepairNotes('');
-    showToast(`Repair report submitted and Job ${selectedJobForRepair.jobReference} marked as COMPLETED!`);
+    showToast(`Repair report submitted! Computed earnings: ₱${computed.earnings.toFixed(2)} (${computed.minutes} mins). Job ${selectedJobForRepair.jobReference} marked as COMPLETED!`);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
