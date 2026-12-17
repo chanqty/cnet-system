@@ -77,6 +77,11 @@ const INITIAL_INCENTIVE_CONFIG = [
   { rank: 5, bonus: 200 },
 ];
 
+export const isSameTechName = (tech1?: string | null, tech2?: string | null): boolean => {
+  if (!tech1 || !tech2) return false;
+  return tech1.trim().toLowerCase() === tech2.trim().toLowerCase();
+};
+
 export const parseTimeToDate = (timeStr: string | null | undefined): Date => {
   if (!timeStr) return new Date();
 
@@ -126,12 +131,12 @@ export const computeStrictShiftEarnings = (timeInStr: string | null | undefined,
     totalMinutes++;
   }
 
-  if (totalMinutes === 0) {
-    totalMinutes = 1;
+  if (totalMinutes <= 1) {
+    totalMinutes = 5; // Minimum 5 minutes test allowance
     const hour = start.getHours();
     const minute = start.getMinutes();
     const ratePerMinute = (hour >= 9 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
-    totalEarnings = ratePerMinute;
+    totalEarnings = ratePerMinute * 5;
   }
 
   return {
@@ -253,7 +258,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
           // Match by exact reference OR base reference + technician name
           const existsInRepair = synthesizedRepairJobs.some(
-            r => (r.jobReference === expectedRef || r.jobReference.startsWith(openJob.jobReference)) && r.assignedTechnician === techName
+            r => (r.jobReference === expectedRef || r.jobReference.startsWith(openJob.jobReference)) && isSameTechName(r.assignedTechnician, techName)
           );
 
           if (!existsInRepair && openJob.status !== 'COMPLETED') {
@@ -495,7 +500,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const currentClaims: string[] = job.claims || [];
-    const alreadyGrabbed = currentClaims.includes(currentUser.fullName);
+    const alreadyGrabbed = currentClaims.some(c => isSameTechName(c, currentUser.fullName));
 
     if (alreadyGrabbed) {
       alert('You have already claimed a slot in this Open Raise job! Check your Repair Line-up.');
@@ -607,10 +612,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const targetRef = target ? target.jobReference : id;
     const baseRef = targetRef.split(' ')[0];
 
+    // Calculate safe earnings if missing
+    let earningsVal = extraData?.jobEarnings;
+    if (status === 'COMPLETED' && (earningsVal === undefined || earningsVal === null || earningsVal === 0)) {
+      const computed = computeStrictShiftEarnings(target?.timeInDateObj || target?.timeIn, extraData?.timeOut || '05:00 PM');
+      earningsVal = computed.earnings;
+    }
+
     // 1. Optimistic local state update
     setRepairJobs(prev => prev.map(j => {
       if (j.id === id || j.jobReference === targetRef || (j.jobReference && j.jobReference.startsWith(baseRef))) {
-        return { ...j, status, ...(extraData || {}) };
+        return { ...j, status, jobEarnings: earningsVal, ...(extraData || {}) };
       }
       return j;
     }));
@@ -621,7 +633,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     if (extraData?.timeOut) safePayload.time_out = extraData.timeOut;
     if (extraData?.repairNotes) safePayload.repair_notes = extraData.repairNotes;
-    if (extraData?.jobEarnings !== undefined) safePayload.job_earnings = extraData.jobEarnings;
+    if (earningsVal !== undefined) safePayload.job_earnings = earningsVal;
 
     try {
       // 2. Perform robust update on repair_jobs table matching base reference prefix
@@ -645,7 +657,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           time_in: target?.timeIn || '09:00 AM',
           time_out: safePayload.time_out || '05:00 PM',
           repair_notes: safePayload.repair_notes || 'Completed',
-          job_earnings: safePayload.job_earnings || 0
+          job_earnings: safePayload.job_earnings || earningsVal || 0
         }]);
       }
 

@@ -1,18 +1,18 @@
 'use client';
 
 import React from 'react';
-import { useApp, computeStrictShiftEarnings } from '@/context/AppContext';
+import { useApp, computeStrictShiftEarnings, isSameTechName } from '@/context/AppContext';
 import { DollarSign, Clock, CheckCircle2 } from 'lucide-react';
 
 export const TechnicianEarningsModule: React.FC = () => {
   const { repairJobs, currentUser } = useApp();
-  const techJobs = repairJobs.filter(j => j.assignedTechnician === currentUser?.fullName && j.status === 'COMPLETED');
+  const techJobs = repairJobs.filter(j => isSameTechName(j.assignedTechnician, currentUser?.fullName) && j.status === 'COMPLETED');
 
   const getStrictEarnings = (job: any) => {
-    if (job.jobEarnings !== undefined && job.jobEarnings !== null && job.jobEarnings > 0) {
+    if (job.jobEarnings && Number(job.jobEarnings) > 0) {
       return Number(job.jobEarnings);
     }
-    const computed = computeStrictShiftEarnings(job.timeInDateObj, job.timeOutDateObj);
+    const computed = computeStrictShiftEarnings(job.timeInDateObj || job.timeIn, job.timeOut);
     return computed.earnings;
   };
 
