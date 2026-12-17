@@ -16,13 +16,11 @@ export const TechnicianTimerModule: React.FC = () => {
   const [selectedJobForRepair, setSelectedJobForRepair] = useState<any>(null);
   const [repairNotes, setRepairNotes] = useState('');
   const [toastMsg, setToastMsg] = useState('');
-  const [smsSendingId, setSmsSendingId] = useState<string | null>(null);
 
-  const [showSmsModal, setShowSmsModal] = useState(false);
-  const [targetSmsJob, setTargetSmsJob] = useState<any>(null);
-  const [testPhoneNumber, setTestPhoneNumber] = useState('');
-
-  const technicianJobs = repairJobs.filter(j => j.assignedTechnician === currentUser?.fullName);
+  // Active technician jobs ONLY (completed jobs automatically disappear from active timer line-up)
+  const activeTechnicianJobs = repairJobs.filter(
+    j => j.assignedTechnician === currentUser?.fullName && j.status !== 'COMPLETED'
+  );
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -78,6 +76,9 @@ export const TechnicianTimerModule: React.FC = () => {
       const hour = current.getHours();
       const minute = current.getMinutes();
 
+      // Strict Shift Rules:
+      // 9:00 AM – 11:00 AM: ₱90 / hour (₱1.50 per minute)
+      // 11:01 AM onwards: ₱80 / hour (₱1.333 per minute)
       const ratePerMinute = (hour >= 9 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
       totalEarnings += ratePerMinute;
 
@@ -117,6 +118,7 @@ export const TechnicianTimerModule: React.FC = () => {
       durationMinutes = res.minutes;
     }
 
+    // Mark completed and save earnings to DB. Job automatically leaves active line-up!
     updateJobStatus(selectedJobForRepair.id, 'COMPLETED', {
       timeOut: timeOutNow,
       repairNotes,
@@ -142,64 +144,7 @@ export const TechnicianTimerModule: React.FC = () => {
     setShowRepairModal(false);
     setSelectedJobForRepair(null);
     setRepairNotes('');
-    showToast(`Repair completed in ${durationMinutes} min(s)! Strictly computed earnings: ₱${finalEarnings.toFixed(2)}${selectedJobForRepair.isOpenRaise ? ' +50 Open Raise Points!' : ''}`);
-  };
-
-  const handleOpenSmsModal = (job: any) => {
-    setTargetSmsJob(job);
-    setTestPhoneNumber(job.clientPhone || job.client_phone || '+639123456789');
-    setShowSmsModal(true);
-  };
-
-  const handleExecuteSendSms = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!targetSmsJob) return;
-
-    setSmsSendingId(targetSmsJob.id);
-    setShowSmsModal(false);
-
-    try {
-      const recipientPhone = testPhoneNumber || '+639123456789';
-      const res = await fetch('/api/send-sms', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          recipient: recipientPhone,
-          customerName: targetSmsJob.clientName,
-          jobId: targetSmsJob.jobReference,
-          technician: targetSmsJob.assignedTechnician || currentUser?.fullName || 'Technician',
-          description: targetSmsJob.repairNotes || 'Completed successfully'
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        targetSmsJob.smsStatus = `SENT to ${recipientPhone}`;
-        showToast(`SMS successfully dispatched to ${targetSmsJob.clientName} (${recipientPhone}) via SMSAPI PH!`);
-      } else {
-        targetSmsJob.smsStatus = 'FALLBACK EMAIL ACTIVE';
-        showToast(`SMSAPI PH gateway error: ${data.error}. Email fallback triggered.`);
-      }
-    } catch (err: any) {
-      targetSmsJob.smsStatus = 'FAILED (RETRY AVAILABLE)';
-      showToast(`Network error sending SMS: ${err.message}`);
-    } flex: {
-      setSmsSendingId(null);
-      setTargetSmsJob(null);
-    }
-  };
-
-  const getJobDurationText = (job: any) => {
-    if (job.durationMinutes) {
-      const hrs = Math.floor(job.durationMinutes / 60);
-      const mins = job.durationMinutes % 60;
-      return hrs > 0 ? `${hrs} hr ${mins} mins` : `${mins} min(s)`;
-    }
-    return '1 min';
-  };
-
-  const getStrictEarnings = (job: any) => {
-    if (job.jobEarnings !== undefined && job.jobEarnings !== null) return Number(job.jobEarnings);
-    return 1.50;
+    showToast(`Repair completed in ${durationMinutes} min(s)! Computed earnings: ₱${finalEarnings.toFixed(2)}. Job moved to Completed History.`);
   };
 
   return (
@@ -214,7 +159,7 @@ export const TechnicianTimerModule: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Technician Time In & Time Out Operations</h2>
-          <p className="text-slate-500 text-sm mt-0.5">Strict Hourly Matrix: 9 AM–11 AM @ ₱90/hr | 11:01 AM+ @ ₱80/hr (Exact Minute Calculation).</p>
+          <p className="text-slate-500 text-sm mt-0.5">Active Line-up: 9 AM–11 AM @ ₱90/hr | 11:01 AM+ @ ₱80/hr (Completed jobs automatically clear).</p>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -229,9 +174,10 @@ export const TechnicianTimerModule: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {technicianJobs.length === 0 ? (
+        {activeTechnicianJobs.length === 0 ? (
           <div className="col-span-2 bg-white p-12 rounded-3xl border border-slate-200 text-center space-y-4">
-            <p className="text-slate-400 text-sm">No repair jobs currently assigned to your technician account.</p>
+            <p className="text-slate-400 text-sm font-semibold">No active repair jobs currently timed in for your technician account.</p>
+            <p className="text-xs text-slate-400">Claim an Open Raise job or request a ticket from Admin to start timing in.</p>
             <button
               onClick={() => setShowManualModal(true)}
               className="px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-extrabold shadow transition-all inline-flex items-center gap-2 cursor-pointer"
@@ -240,153 +186,68 @@ export const TechnicianTimerModule: React.FC = () => {
             </button>
           </div>
         ) : (
-          technicianJobs.map((job) => {
-            const strictEarnings = getStrictEarnings(job);
-            const durationText = getJobDurationText(job);
-            const isSending = smsSendingId === job.id;
+          activeTechnicianJobs.map((job) => (
+            <div key={job.id} className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="font-mono font-bold text-blue-600 bg-blue-50 px-3 py-1 rounded-lg text-xs">
+                  {job.jobReference} {job.isOpenRaise ? '⚡ [Open Raise]' : ''}
+                </span>
+                <span className={`px-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1 ${
+                  job.status === 'TIMED_IN' ? 'bg-purple-100 text-purple-800 animate-pulse' : 'bg-amber-100 text-amber-800'
+                }`}>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {job.status === 'TIMED_IN' ? 'Timed In (Active)' : 'Pending Acceptance'}
+                </span>
+              </div>
 
-            return (
-              <div key={job.id} className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-blue-600 bg-blue-50 px-3 py-1 rounded-lg text-xs">
-                    {job.jobReference} {job.isOpenRaise ? '⚡ [Open Raise]' : ''}
-                  </span>
-                  <span className={`px-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1 ${
-                    job.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-700' :
-                    job.status === 'TIMED_IN' ? 'bg-purple-100 text-purple-800' : 'bg-amber-100 text-amber-800'
-                  }`}>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    {job.status === 'COMPLETED' ? 'Completed' : job.status === 'TIMED_IN' ? 'Timed In (Active)' : 'Pending Acceptance'}
-                  </span>
-                </div>
+              <div>
+                <h4 className="font-extrabold text-slate-900 text-lg">{job.clientName}</h4>
+                <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 font-mono">
+                  <Phone className="w-3.5 h-3.5 text-emerald-600" /> <span>{job.clientPhone || job.client_phone || 'No phone provided'}</span>
+                </p>
+                <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                  <MapPin className="w-3.5 h-3.5 text-blue-500" /> {job.address}
+                </p>
+                <p className="text-xs text-slate-600 mt-2"><b>Issue:</b> {job.problemDetails}</p>
+              </div>
 
+              <div className="grid grid-cols-2 gap-2 text-xs font-mono bg-slate-50 p-3 rounded-xl border border-slate-100">
                 <div>
-                  <h4 className="font-extrabold text-slate-900 text-lg">{job.clientName}</h4>
-                  <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 font-mono">
-                    <Phone className="w-3.5 h-3.5 text-emerald-600" /> <span>{job.clientPhone || job.client_phone || 'No phone provided'}</span>
-                  </p>
-                  <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                    <MapPin className="w-3.5 h-3.5 text-blue-500" /> {job.address}
-                  </p>
-                  <p className="text-xs text-slate-600 mt-2"><b>Issue:</b> {job.problemDetails}</p>
-                  {job.repairNotes && (
-                    <div className="mt-2 p-3 bg-emerald-50 rounded-xl border border-emerald-100 space-y-1">
-                      <p className="text-xs text-emerald-900 font-medium"><b>Repair Done:</b> {job.repairNotes}</p>
-                      <div className="flex items-center justify-between pt-1">
-                        <p className="text-xs text-emerald-700 font-bold flex items-center gap-1">
-                          <DollarSign className="w-3.5 h-3.5" /> Strict Payout: ₱{strictEarnings.toFixed(2)}
-                        </p>
-                        <span className="text-[11px] font-mono font-extrabold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">
-                          ⏱️ Duration: {durationText}
-                        </span>
-                      </div>
-                      {job.smsStatus && (
-                        <p className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-1 rounded mt-1">
-                          📱 SMS Status: {job.smsStatus}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                  <span className="text-slate-400 block text-[10px] uppercase">Time In</span>
+                  <span className="font-bold text-emerald-600">{job.timeIn || 'Not started'}</span>
                 </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs font-mono bg-slate-50 p-3 rounded-xl border border-slate-100">
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase">Time In</span>
-                    <span className="font-bold text-emerald-600">{job.timeIn || 'Not started'}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase">Time Out</span>
-                    <span className="font-bold text-slate-600">{job.timeOut || 'Pending'}</span>
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 space-y-2">
-                  {job.status === 'IN_PROGRESS' && (
-                    <button
-                      onClick={() => handleTimeInJob(job)}
-                      style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
-                      className="w-full py-3 rounded-xl text-xs font-extrabold shadow-md hover:bg-blue-700 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Play className="w-4 h-4 text-white" />
-                      <span>Time In at Client Location</span>
-                    </button>
-                  )}
-
-                  {job.status === 'TIMED_IN' && (
-                    <button
-                      onClick={() => handleOpenTimeOutModal(job)}
-                      className="w-full py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-2 animate-pulse cursor-pointer"
-                    >
-                      <Clock className="w-4 h-4 text-white" />
-                      <span>Time Out & Submit Repair Description</span>
-                    </button>
-                  )}
-
-                  {job.status === 'COMPLETED' && (
-                    <>
-                      <div className="w-full py-2.5 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-bold text-center border border-emerald-200">
-                        Job Finished • {durationText} • ₱{strictEarnings.toFixed(2)}
-                      </div>
-                      <button
-                        onClick={() => handleOpenSmsModal(job)}
-                        disabled={isSending}
-                        className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                      >
-                        <Send className="w-4 h-4" />
-                        <span>{isSending ? 'Sending SMS via SMSAPI PH...' : `SEND SMS TO CUSTOMER (${job.clientPhone || job.client_phone || '+639123456789'})`}</span>
-                      </button>
-                    </>
-                  )}
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase">Time Out</span>
+                  <span className="font-bold text-slate-600">{job.timeOut || 'Pending'}</span>
                 </div>
               </div>
-            );
-          })
+
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                {job.status === 'IN_PROGRESS' && (
+                  <button
+                    onClick={() => handleTimeInJob(job)}
+                    style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
+                    className="w-full py-3 rounded-xl text-xs font-extrabold shadow-md hover:bg-blue-700 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Play className="w-4 h-4 text-white" />
+                    <span>Time In at Client Location</span>
+                  </button>
+                )}
+
+                {job.status === 'TIMED_IN' && (
+                  <button
+                    onClick={() => handleOpenTimeOutModal(job)}
+                    className="w-full py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-2 animate-pulse cursor-pointer"
+                  >
+                    <Clock className="w-4 h-4 text-white" />
+                    <span>Time Out & Submit Repair Description</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ))
         )}
       </div>
-
-      {/* Test SMS Recipient Input Modal */}
-      {showSmsModal && targetSmsJob && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-slate-100">
-            <h3 className="text-xl font-extrabold text-slate-900 mb-1">Test & Send SMS via SMSAPI PH</h3>
-            <p className="text-xs text-slate-500 mb-6">Enter mobile number to test receiving completion SMS for client <b>{targetSmsJob.clientName}</b>.</p>
-
-            <form onSubmit={handleExecuteSendSms} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Recipient Mobile Number</label>
-                <div className="relative">
-                  <Phone className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
-                  <input
-                    type="text"
-                    value={testPhoneNumber}
-                    onChange={(e) => setTestPhoneNumber(e.target.value)}
-                    required
-                    placeholder="e.g. 09123456789 or +639123456789"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm font-mono font-semibold focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 mt-6">
-                <button
-                  type="button"
-                  onClick={() => setShowSmsModal(false)}
-                  className="px-5 py-3 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
-                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer"
-                >
-                  Send SMS Now
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* Manual Emergency Field Time In Modal with Location & Phone */}
       {showManualModal && (
@@ -475,7 +336,7 @@ export const TechnicianTimerModule: React.FC = () => {
       {showRepairModal && selectedJobForRepair && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fadeIn">
           <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-slate-100">
-            <h3 className="text-xl font-extrabold text-slate-900 mb-1">Time Out & Repair Description</h3>
+            <h3 className="text-xl font-extrabold text-slate-900 mb-1">Time Out & Submit Repair Report</h3>
             <p className="text-xs text-slate-500 mb-6">Describe the repair action taken for client <b>{selectedJobForRepair.clientName}</b> before timing out.</p>
 
             <form onSubmit={handleSubmitRepairReport} className="space-y-4">
@@ -504,7 +365,7 @@ export const TechnicianTimerModule: React.FC = () => {
                   style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
                   className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer"
                 >
-                  Confirm Time Out & Save
+                  Confirm Time Out & Complete
                 </button>
               </div>
             </form>

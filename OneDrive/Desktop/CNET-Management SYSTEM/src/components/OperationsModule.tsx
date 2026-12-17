@@ -15,6 +15,7 @@ export const OperationsModule: React.FC = () => {
   const [showRepairModal, setShowRepairModal] = useState(false);
   const [selectedJobForRepair, setSelectedJobForRepair] = useState<any>(null);
   const [repairNotes, setRepairNotes] = useState('');
+  const [toastMsg, setToastMsg] = useState('');
 
   const technicians = employees.filter(e => e.role === 'TECHNICIAN');
   const [assignedTech, setAssignedTech] = useState(technicians[0]?.fullName || 'Christian Saruna');
@@ -22,28 +23,31 @@ export const OperationsModule: React.FC = () => {
   const isAdminOrStaff = currentUser?.role === 'ADMIN' || currentUser?.role === 'OWNER' || currentUser?.role === 'OFFICE_STAFF' || currentUser?.role === 'HR';
   const isTechnician = currentUser?.role === 'TECHNICIAN';
 
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 4500);
+  };
+
   const handleDelete = (id: string, ref: string) => {
     if (!isAdminOrStaff) {
-      alert('Permission Denied: Only Admin, Owner, and Office Staff can delete repair jobs.');
+      showToast('Permission Denied: Only Admin, Owner, and Office Staff can delete repair jobs.');
       return;
     }
     if (confirm(`Are you sure you want to delete repair job ${ref}?`)) {
       deleteRepairJob(id, ref);
+      showToast(`Repair ticket ${ref} deleted.`);
     }
   };
 
   const handleAcceptJob = (id: string, ref: string) => {
     updateJobStatus(id, 'IN_PROGRESS');
-    alert(`Repair job ${ref} accepted! You can now Time In when arriving at the client.`);
+    showToast(`Repair job ${ref} accepted! You can now Time In upon client arrival.`);
   };
 
   const handleTimeInJob = (job: any) => {
     const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    // Update job status with timeIn
-    const updatedJobs = repairJobs.map(j => j.id === job.id ? { ...j, timeIn: timeNow, status: 'TIMED_IN' } : j);
-    // Persist in local storage or app context
-    updateJobStatus(job.id, 'TIMED_IN');
-    alert(`Timed In for job ${job.jobReference} at ${timeNow}. Perform the repair work now.`);
+    updateJobStatus(job.id, 'TIMED_IN', { timeIn: timeNow, timeInDateObj: new Date().toISOString() });
+    showToast(`Timed In for job ${job.jobReference} at ${timeNow}. Field timer active.`);
   };
 
   const handleOpenTimeOutModal = (job: any) => {
@@ -57,23 +61,15 @@ export const OperationsModule: React.FC = () => {
     if (!selectedJobForRepair) return;
 
     const timeOutNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const updatedJobs = repairJobs.map(j => {
-      if (j.id === selectedJobForRepair.id) {
-        return {
-          ...j,
-          timeOut: timeOutNow,
-          repairNotes,
-          status: 'COMPLETED'
-        };
-      }
-      return j;
-    });
 
-    updateJobStatus(selectedJobForRepair.id, 'COMPLETED');
+    updateJobStatus(selectedJobForRepair.id, 'COMPLETED', {
+      timeOut: timeOutNow,
+      repairNotes
+    });
     setShowRepairModal(false);
     setSelectedJobForRepair(null);
     setRepairNotes('');
-    alert('Repair report submitted and Job marked as COMPLETED!');
+    showToast(`Repair report submitted and Job ${selectedJobForRepair.jobReference} marked as COMPLETED!`);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -94,6 +90,7 @@ export const OperationsModule: React.FC = () => {
     setClientName('');
     setProblem('');
     setAssignedTech(technicians[0]?.fullName || 'Christian Saruna');
+    showToast(`New repair ticket ${newJob.jobReference} created and assigned to ${assignedTech}!`);
   };
 
   const displayedJobs = isTechnician
@@ -102,6 +99,14 @@ export const OperationsModule: React.FC = () => {
 
   return (
     <div className="space-y-6 w-full">
+      {/* Smooth Toast Notification Banner */}
+      {toastMsg && (
+        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-sm font-bold flex items-center gap-3 shadow-lg transition-all duration-300 transform scale-100">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">
@@ -117,7 +122,7 @@ export const OperationsModule: React.FC = () => {
           <button
             onClick={() => setShowModal(true)}
             style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
-            className="px-6 py-3 rounded-xl text-sm font-bold flex items-center gap-2 shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all transform hover:-translate-y-0.5"
+            className="px-6 py-3 rounded-xl text-sm font-bold flex items-center gap-2 shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer transform hover:-translate-y-0.5"
           >
             <Plus className="w-5 h-5 text-white" />
             <span>New Repair Request</span>
@@ -196,7 +201,7 @@ export const OperationsModule: React.FC = () => {
                       {isTechnician && job.status === 'PENDING_ACCEPTANCE' && job.assignedTechnician === currentUser?.fullName && (
                         <button
                           onClick={() => handleAcceptJob(job.id, job.jobReference)}
-                          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition-all"
+                          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
                         >
                           <Check className="w-4 h-4" />
                           <span>Accept Job</span>
@@ -206,7 +211,7 @@ export const OperationsModule: React.FC = () => {
                       {isTechnician && job.status === 'IN_PROGRESS' && job.assignedTechnician === currentUser?.fullName && (
                         <button
                           onClick={() => handleTimeInJob(job)}
-                          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition-all"
+                          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5" />
                           <span>Time In</span>
@@ -216,7 +221,7 @@ export const OperationsModule: React.FC = () => {
                       {isTechnician && job.status === 'TIMED_IN' && job.assignedTechnician === currentUser?.fullName && (
                         <button
                           onClick={() => handleOpenTimeOutModal(job)}
-                          className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition-all animate-bounce"
+                          className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition-all animate-bounce cursor-pointer"
                         >
                           <Clock className="w-3.5 h-3.5" />
                           <span>Time Out & Report</span>
@@ -226,7 +231,7 @@ export const OperationsModule: React.FC = () => {
                       {isAdminOrStaff && (
                         <button
                           onClick={() => handleDelete(job.id, job.jobReference)}
-                          className="p-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl transition-colors inline-flex items-center justify-center"
+                          className="p-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl transition-colors inline-flex items-center justify-center cursor-pointer"
                           title="Delete Job"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -265,14 +270,14 @@ export const OperationsModule: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowRepairModal(false)}
-                  className="px-5 py-3 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors"
+                  className="px-5 py-3 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
-                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all"
+                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer"
                 >
                   Confirm Time Out & Complete
                 </button>
@@ -292,7 +297,7 @@ export const OperationsModule: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowModal(false)}
-                className="w-8 h-8 bg-slate-100 hover:bg-slate-200 text-slate-500 rounded-full flex items-center justify-center font-bold text-sm transition-colors"
+                className="w-8 h-8 bg-slate-100 hover:bg-slate-200 text-slate-500 rounded-full flex items-center justify-center font-bold text-sm transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -362,14 +367,14 @@ export const OperationsModule: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-5 py-3 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors"
+                  className="px-5 py-3 border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
-                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all"
+                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer"
                 >
                   Save & Assign Ticket
                 </button>

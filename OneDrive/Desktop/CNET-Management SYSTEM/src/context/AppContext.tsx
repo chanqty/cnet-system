@@ -216,7 +216,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }));
       }
 
-      // 4. CRITICAL REPAIR LINEUP GUARD: Synthesize & auto-repair missing repair jobs from open_raise_jobs claims!
+      // 4. CRITICAL REPAIR LINEUP GUARD: Synthesize missing repair jobs from claims ONLY if not in DB
       const synthesizedRepairJobs = [...currentRepairJobs];
       for (const openJob of parsedOrJobs) {
         const claims: string[] = openJob.claims || [];
@@ -225,6 +225,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         for (let slotIdx = 0; slotIdx < claims.length; slotIdx++) {
           const techName = claims[slotIdx];
           const expectedRef = `${openJob.jobReference} (Slot ${slotIdx + 1}/${maxSlots})`;
+
+          // Match by exact reference OR base reference + technician name
           const existsInRepair = synthesizedRepairJobs.some(
             r => (r.jobReference === expectedRef || r.jobReference.startsWith(openJob.jobReference)) && r.assignedTechnician === techName
           );
@@ -515,7 +517,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         priority: job.priority,
         status: 'TIMED_IN',
         assigned_technician: currentUser.fullName,
-        time_in: timeNow
+        time_in: timeNow,
+        time_in_date_obj: now.toISOString(),
+        is_open_raise: true
       }]);
 
       await supabase.from('participation_transactions').insert([newTx]);
@@ -559,7 +563,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         priority: job.priority,
         status: job.status,
         assigned_technician: job.assignedTechnician,
-        time_in: job.timeIn
+        time_in: job.timeIn,
+        time_in_date_obj: job.timeInDateObj,
+        is_open_raise: job.isOpenRaise || false
       }]);
     } catch (e) {}
     await fetchAllFromSupabase();
@@ -567,19 +573,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteRepairJob = async (id: string, ref: string) => {
     try {
+      const baseRef = ref.split(' ')[0];
       await supabase.from('repair_jobs').delete().eq('job_reference', ref);
+      await supabase.from('repair_jobs').delete().ilike('job_reference', `${baseRef}%`);
     } catch (e) {}
     await fetchAllFromSupabase();
   };
 
   // Idempotent & Financial Protection for Repair Job Updates
   const updateJobStatus = async (id: string, status: string, extraData?: any) => {
+    // 1. Optimistic local state update
+    setRepairJobs(prev => prev.map(j => {
+      if (j.id === id || j.jobReference === id) {
+        return { ...j, status, ...(extraData || {}) };
+      }
+      return j;
+    }));
+
     try {
-      const target = repairJobs.find(j => j.id === id);
+      const target = repairJobs.find(j => j.id === id || j.jobReference === id);
       if (target) {
-        // Financial & Duplicate Earnings Protection
+        // Prevent duplicate processing if already completed
         if (target.status === 'COMPLETED' && status === 'COMPLETED') {
-          console.log('Repair job already completed in DB. Idempotent skip.');
+          console.log('Job already completed in DB. Idempotent skip.');
           return;
         }
 
@@ -591,9 +607,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (extraData?.jobEarnings !== undefined) updatePayload.job_earnings = extraData.jobEarnings;
         if (extraData?.durationMinutes !== undefined) updatePayload.duration_minutes = extraData.durationMinutes;
 
+        const baseRef = target.jobReference.split(' ')[0];
+
+        // Robust multi-match DB update to guarantee DB row update
+        if (!isNaN(Number(target.id))) {
+          await supabase.from('repair_jobs').update(updatePayload).eq('id', Number(target.id));
+        }
+
         await supabase.from('repair_jobs').update(updatePayload).eq('job_reference', target.jobReference);
+        await supabase.from('repair_jobs').update(updatePayload).ilike('job_reference', `${baseRef}%`);
       }
-    } catch (e) {}
+    } catch (e) {
+      console.error('Supabase status update error:', e);
+    }
+
+    // 2. Refresh master state from DB
     await fetchAllFromSupabase();
   };
 

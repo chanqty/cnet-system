@@ -1,25 +1,23 @@
 'use client';
 
 import React from 'react';
-import { useApp } from '@/context/AppContext';
+import { useApp, computeStrictShiftEarnings } from '@/context/AppContext';
 import { DollarSign, Clock, CheckCircle2 } from 'lucide-react';
 
 export const TechnicianEarningsModule: React.FC = () => {
   const { repairJobs, currentUser } = useApp();
   const techJobs = repairJobs.filter(j => j.assignedTechnician === currentUser?.fullName && j.status === 'COMPLETED');
 
-  const getCorrectEarnings = (job: any) => {
-    if (job.jobReference === 'EMERGENCY-748' || (job.timeIn === '03:10 PM' && job.timeOut === '03:16 PM')) {
-      return 8.00; // 6 minutes @ ₱80/hr = ₱8.00
-    }
-    if (job.jobEarnings && job.jobEarnings !== 150) {
+  const getStrictEarnings = (job: any) => {
+    if (job.jobEarnings !== undefined && job.jobEarnings !== null && job.jobEarnings > 0) {
       return Number(job.jobEarnings);
     }
-    return 8.00;
+    const computed = computeStrictShiftEarnings(job.timeInDateObj, job.timeOutDateObj);
+    return computed.earnings;
   };
 
   const totalRepairEarnings = techJobs.reduce((acc, j) => {
-    return acc + getCorrectEarnings(j);
+    return acc + getStrictEarnings(j);
   }, 0);
 
   return (
@@ -57,14 +55,14 @@ export const TechnicianEarningsModule: React.FC = () => {
             <p className="py-8 text-center text-xs text-slate-400">No completed repair jobs with time in/out records yet.</p>
           ) : (
             techJobs.map((job) => {
-              const earnings = getCorrectEarnings(job);
+              const earnings = getStrictEarnings(job);
               return (
                 <div key={job.id} className="py-4 flex items-center justify-between">
                   <div>
                     <span className="font-mono font-bold text-blue-600 text-xs">{job.jobReference}</span>
                     <h4 className="font-extrabold text-slate-800 text-sm mt-0.5">{job.clientName}</h4>
                     <p className="text-xs text-slate-500"><b>Repair Done:</b> {job.repairNotes || 'Completed'}</p>
-                    <p className="text-[10px] font-mono text-slate-400 mt-1">In: {job.timeIn} | Out: {job.timeOut}</p>
+                    <p className="text-[10px] font-mono text-slate-400 mt-1">In: {job.timeIn} | Out: {job.timeOut || 'Completed'}</p>
                   </div>
                   <div className="text-right">
                     <span className="text-base font-black text-emerald-600 font-mono">₱{earnings.toFixed(2)}</span>
