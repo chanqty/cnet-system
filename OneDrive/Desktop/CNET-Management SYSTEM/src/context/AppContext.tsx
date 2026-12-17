@@ -582,44 +582,59 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Guaranteed Supabase DB Status Update with Base Reference Wildcard Match & Upsert Fallback
   const updateJobStatus = async (id: string, status: string, extraData?: any) => {
+    const target = repairJobs.find(j => j.id === id || j.jobReference === id || (j.jobReference && id && j.jobReference.startsWith(id.split(' ')[0])));
+    const targetRef = target ? target.jobReference : id;
+    const baseRef = targetRef.split(' ')[0];
+
     // 1. Optimistic local state update
     setRepairJobs(prev => prev.map(j => {
-      if (j.id === id || j.jobReference === id || (j.jobReference && id && j.jobReference.startsWith(id.split(' ')[0]))) {
+      if (j.id === id || j.jobReference === targetRef || (j.jobReference && j.jobReference.startsWith(baseRef))) {
         return { ...j, status, ...(extraData || {}) };
       }
       return j;
     }));
 
+    const updatePayload: any = { status };
+    if (extraData?.timeIn) updatePayload.time_in = extraData.timeIn;
+    if (extraData?.timeInDateObj) updatePayload.time_in_date_obj = extraData.timeInDateObj;
+    if (extraData?.timeOut) updatePayload.time_out = extraData.timeOut;
+    if (extraData?.repairNotes) updatePayload.repair_notes = extraData.repairNotes;
+    if (extraData?.jobEarnings !== undefined) updatePayload.job_earnings = extraData.jobEarnings;
+    if (extraData?.durationMinutes !== undefined) updatePayload.duration_minutes = extraData.durationMinutes;
+
     try {
-      const target = repairJobs.find(j => j.id === id || j.jobReference === id || (j.jobReference && id && j.jobReference.startsWith(id.split(' ')[0])));
-
-      const updatePayload: any = { status };
-      if (extraData?.timeIn) updatePayload.time_in = extraData.timeIn;
-      if (extraData?.timeInDateObj) updatePayload.time_in_date_obj = extraData.timeInDateObj;
-      if (extraData?.timeOut) updatePayload.time_out = extraData.timeOut;
-      if (extraData?.repairNotes) updatePayload.repair_notes = extraData.repairNotes;
-      if (extraData?.jobEarnings !== undefined) updatePayload.job_earnings = extraData.jobEarnings;
-      if (extraData?.durationMinutes !== undefined) updatePayload.duration_minutes = extraData.durationMinutes;
-
-      const baseRef = target ? target.jobReference.split(' ')[0] : id.split(' ')[0];
-
-      // Update Supabase repair_jobs using ILIKE wildcard on base reference (e.g. OPEN-RAISE-270%)
-      const { error: updateErr } = await supabase
+      // 2. Perform robust update on Supabase matching base reference prefix (e.g. OPEN-RAISE-270%)
+      const { data: updatedData, error: updateErr } = await supabase
         .from('repair_jobs')
         .update(updatePayload)
-        .ilike('job_reference', `${baseRef}%`);
+        .ilike('job_reference', `${baseRef}%`)
+        .select();
 
-      if (updateErr) {
-        console.error('Supabase update failed, attempting secondary update:', updateErr);
-        if (target) {
-          await supabase.from('repair_jobs').update(updatePayload).eq('job_reference', target.jobReference);
-        }
+      // 3. If 0 rows were updated in Supabase (synthesized job not yet in DB table)
+      if (!updateErr && (!updatedData || updatedData.length === 0)) {
+        await supabase.from('repair_jobs').insert([{
+          job_reference: targetRef,
+          client_name: target?.clientName || 'Client',
+          client_phone: target?.clientPhone || '+639123456789',
+          address: target?.address || 'Field Location',
+          problem_details: target?.problemDetails || 'Open Raise Repair',
+          priority: target?.priority || 'NORMAL',
+          status: status,
+          assigned_technician: target?.assignedTechnician || currentUser?.fullName || 'Technician',
+          time_in: target?.timeIn || '09:00 AM',
+          time_in_date_obj: target?.timeInDateObj || new Date().toISOString(),
+          time_out: updatePayload.time_out || extraData?.timeOut,
+          repair_notes: updatePayload.repair_notes || extraData?.repairNotes,
+          job_earnings: updatePayload.job_earnings || extraData?.jobEarnings || 0,
+          duration_minutes: updatePayload.duration_minutes || extraData?.durationMinutes || 0,
+          is_open_raise: true
+        }]);
       }
     } catch (e) {
-      console.error('Supabase status update error:', e);
+      console.error('Supabase repair_jobs status update error:', e);
     }
 
-    // 2. Refresh master state from DB to sync ALL connected clients
+    // 4. Refresh master state from DB to sync ALL connected clients
     await fetchAllFromSupabase();
   };
 
