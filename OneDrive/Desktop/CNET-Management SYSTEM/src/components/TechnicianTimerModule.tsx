@@ -18,7 +18,6 @@ export const TechnicianTimerModule: React.FC = () => {
   const [toastMsg, setToastMsg] = useState('');
   const [smsSendingId, setSmsSendingId] = useState<string | null>(null);
 
-  // SMS Test Modal state
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [targetSmsJob, setTargetSmsJob] = useState<any>(null);
   const [testPhoneNumber, setTestPhoneNumber] = useState('');
@@ -60,10 +59,8 @@ export const TechnicianTimerModule: React.FC = () => {
   const handleTimeInJob = (job: any) => {
     const now = new Date();
     const timeNow = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    updateJobStatus(job.id, 'TIMED_IN');
-    job.timeIn = timeNow;
-    job.timeInDateObj = now.toISOString();
-    showToast(`Timed In for job ${job.jobReference} at ${timeNow}. Accurate split-rate calculation active.`);
+    updateJobStatus(job.id, 'TIMED_IN', { timeIn: timeNow, timeInDateObj: now.toISOString() });
+    showToast(`Timed In for job ${job.jobReference} at ${timeNow}. Strict hourly rate calculation active.`);
   };
 
   const handleOpenTimeOutModal = (job: any) => {
@@ -72,7 +69,7 @@ export const TechnicianTimerModule: React.FC = () => {
     setShowRepairModal(true);
   };
 
-  const calculateAccurateEarnings = (startObj: Date, endObj: Date) => {
+  const calculateStrictEarnings = (startObj: Date, endObj: Date) => {
     let totalEarnings = 0;
     let current = new Date(startObj.getTime());
     let totalMinutes = 0;
@@ -89,12 +86,15 @@ export const TechnicianTimerModule: React.FC = () => {
     }
 
     if (totalMinutes === 0) {
-      totalEarnings = 80 / 60 * 15;
-      totalMinutes = 15;
+      totalMinutes = 1;
+      const hour = startObj.getHours();
+      const minute = startObj.getMinutes();
+      const ratePerMinute = (hour >= 9 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
+      totalEarnings = ratePerMinute;
     }
 
     return {
-      earnings: Math.max(2, Math.round(totalEarnings * 100) / 100),
+      earnings: Math.round(totalEarnings * 100) / 100,
       minutes: totalMinutes
     };
   };
@@ -106,26 +106,23 @@ export const TechnicianTimerModule: React.FC = () => {
     const now = new Date();
     const timeOutNow = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    let finalEarnings = 15;
-    let durationMinutes = 15;
+    let finalEarnings = 1.50;
+    let durationMinutes = 1;
 
     if (selectedJobForRepair.timeInDateObj) {
       const start = new Date(selectedJobForRepair.timeInDateObj);
       const end = now;
-      const res = calculateAccurateEarnings(start, end);
+      const res = calculateStrictEarnings(start, end);
       finalEarnings = res.earnings;
       durationMinutes = res.minutes;
-    } else {
-      finalEarnings = 20;
-      durationMinutes = 15;
     }
 
-    selectedJobForRepair.timeOut = timeOutNow;
-    selectedJobForRepair.repairNotes = repairNotes;
-    selectedJobForRepair.jobEarnings = finalEarnings;
-    selectedJobForRepair.durationMinutes = durationMinutes;
-
-    updateJobStatus(selectedJobForRepair.id, 'COMPLETED');
+    updateJobStatus(selectedJobForRepair.id, 'COMPLETED', {
+      timeOut: timeOutNow,
+      repairNotes,
+      jobEarnings: finalEarnings,
+      durationMinutes
+    });
 
     if (selectedJobForRepair.isOpenRaise) {
       const newTx = {
@@ -145,12 +142,12 @@ export const TechnicianTimerModule: React.FC = () => {
     setShowRepairModal(false);
     setSelectedJobForRepair(null);
     setRepairNotes('');
-    showToast(`Repair completed in ${durationMinutes} mins! Accurately computed earnings: ₱${finalEarnings.toFixed(2)}${selectedJobForRepair.isOpenRaise ? ' +50 Open Raise Points!' : ''}`);
+    showToast(`Repair completed in ${durationMinutes} min(s)! Strictly computed earnings: ₱${finalEarnings.toFixed(2)}${selectedJobForRepair.isOpenRaise ? ' +50 Open Raise Points!' : ''}`);
   };
 
   const handleOpenSmsModal = (job: any) => {
     setTargetSmsJob(job);
-    setTestPhoneNumber(job.clientPhone || '+639123456789');
+    setTestPhoneNumber(job.clientPhone || job.client_phone || '+639123456789');
     setShowSmsModal(true);
   };
 
@@ -162,11 +159,12 @@ export const TechnicianTimerModule: React.FC = () => {
     setShowSmsModal(false);
 
     try {
+      const recipientPhone = testPhoneNumber || '+639123456789';
       const res = await fetch('/api/send-sms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          recipient: testPhoneNumber,
+          recipient: recipientPhone,
           customerName: targetSmsJob.clientName,
           jobId: targetSmsJob.jobReference,
           technician: targetSmsJob.assignedTechnician || currentUser?.fullName || 'Technician',
@@ -175,8 +173,8 @@ export const TechnicianTimerModule: React.FC = () => {
       });
       const data = await res.json();
       if (data.success) {
-        targetSmsJob.smsStatus = `SENT to ${testPhoneNumber}`;
-        showToast(`SMS successfully dispatched to ${targetSmsJob.clientName} (${testPhoneNumber}) via SMSAPI PH!`);
+        targetSmsJob.smsStatus = `SENT to ${recipientPhone}`;
+        showToast(`SMS successfully dispatched to ${targetSmsJob.clientName} (${recipientPhone}) via SMSAPI PH!`);
       } else {
         targetSmsJob.smsStatus = 'FALLBACK EMAIL ACTIVE';
         showToast(`SMSAPI PH gateway error: ${data.error}. Email fallback triggered.`);
@@ -184,7 +182,7 @@ export const TechnicianTimerModule: React.FC = () => {
     } catch (err: any) {
       targetSmsJob.smsStatus = 'FAILED (RETRY AVAILABLE)';
       showToast(`Network error sending SMS: ${err.message}`);
-    } finally {
+    } flex: {
       setSmsSendingId(null);
       setTargetSmsJob(null);
     }
@@ -194,18 +192,14 @@ export const TechnicianTimerModule: React.FC = () => {
     if (job.durationMinutes) {
       const hrs = Math.floor(job.durationMinutes / 60);
       const mins = job.durationMinutes % 60;
-      return hrs > 0 ? `${hrs} hr ${mins} mins` : `${mins} mins`;
+      return hrs > 0 ? `${hrs} hr ${mins} mins` : `${mins} min(s)`;
     }
-    if (job.jobReference === 'OPEN-RAISE-185') return '13 mins';
-    if (job.jobReference === 'EMERGENCY-748') return '6 mins';
-    return '15 mins';
+    return '1 min';
   };
 
-  const getCorrectEarnings = (job: any) => {
-    if (job.jobEarnings) return Number(job.jobEarnings);
-    if (job.jobReference === 'OPEN-RAISE-185') return 17.33;
-    if (job.jobReference === 'EMERGENCY-748') return 8.00;
-    return 17.33;
+  const getStrictEarnings = (job: any) => {
+    if (job.jobEarnings !== undefined && job.jobEarnings !== null) return Number(job.jobEarnings);
+    return 1.50;
   };
 
   return (
@@ -220,7 +214,7 @@ export const TechnicianTimerModule: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Technician Time In & Time Out Operations</h2>
-          <p className="text-slate-500 text-sm mt-0.5">Accurate Matrix: 9 AM–11 AM @ ₱90/hr | 11:01 AM+ @ ₱80/hr + SMSAPI PH Customer Notifications.</p>
+          <p className="text-slate-500 text-sm mt-0.5">Strict Hourly Matrix: 9 AM–11 AM @ ₱90/hr | 11:01 AM+ @ ₱80/hr (Exact Minute Calculation).</p>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -247,7 +241,7 @@ export const TechnicianTimerModule: React.FC = () => {
           </div>
         ) : (
           technicianJobs.map((job) => {
-            const correctEarnings = getCorrectEarnings(job);
+            const strictEarnings = getStrictEarnings(job);
             const durationText = getJobDurationText(job);
             const isSending = smsSendingId === job.id;
 
@@ -269,7 +263,7 @@ export const TechnicianTimerModule: React.FC = () => {
                 <div>
                   <h4 className="font-extrabold text-slate-900 text-lg">{job.clientName}</h4>
                   <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 font-mono">
-                    <Phone className="w-3.5 h-3.5 text-emerald-600" /> <span>{job.clientPhone || 'No phone provided'}</span>
+                    <Phone className="w-3.5 h-3.5 text-emerald-600" /> <span>{job.clientPhone || job.client_phone || 'No phone provided'}</span>
                   </p>
                   <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                     <MapPin className="w-3.5 h-3.5 text-blue-500" /> {job.address}
@@ -280,7 +274,7 @@ export const TechnicianTimerModule: React.FC = () => {
                       <p className="text-xs text-emerald-900 font-medium"><b>Repair Done:</b> {job.repairNotes}</p>
                       <div className="flex items-center justify-between pt-1">
                         <p className="text-xs text-emerald-700 font-bold flex items-center gap-1">
-                          <DollarSign className="w-3.5 h-3.5" /> Accurate Pay: ₱{correctEarnings.toFixed(2)}
+                          <DollarSign className="w-3.5 h-3.5" /> Strict Payout: ₱{strictEarnings.toFixed(2)}
                         </p>
                         <span className="text-[11px] font-mono font-extrabold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">
                           ⏱️ Duration: {durationText}
@@ -331,7 +325,7 @@ export const TechnicianTimerModule: React.FC = () => {
                   {job.status === 'COMPLETED' && (
                     <>
                       <div className="w-full py-2.5 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-bold text-center border border-emerald-200">
-                        Job Finished • {durationText} • ₱{correctEarnings.toFixed(2)}
+                        Job Finished • {durationText} • ₱{strictEarnings.toFixed(2)}
                       </div>
                       <button
                         onClick={() => handleOpenSmsModal(job)}
@@ -339,7 +333,7 @@ export const TechnicianTimerModule: React.FC = () => {
                         className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         <Send className="w-4 h-4" />
-                        <span>{isSending ? 'Sending SMS via SMSAPI PH...' : `SEND SMS TO CUSTOMER (${job.clientPhone || 'Test Mobile Number'})`}</span>
+                        <span>{isSending ? 'Sending SMS via SMSAPI PH...' : `SEND SMS TO CUSTOMER (${job.clientPhone || job.client_phone || '+639123456789'})`}</span>
                       </button>
                     </>
                   )}
@@ -355,7 +349,7 @@ export const TechnicianTimerModule: React.FC = () => {
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fadeIn">
           <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-slate-100">
             <h3 className="text-xl font-extrabold text-slate-900 mb-1">Test & Send SMS via SMSAPI PH</h3>
-            <p className="text-xs text-slate-500 mb-6">Enter your mobile number to test receiving the completion SMS text for client <b>{targetSmsJob.clientName}</b>.</p>
+            <p className="text-xs text-slate-500 mb-6">Enter mobile number to test receiving completion SMS for client <b>{targetSmsJob.clientName}</b>.</p>
 
             <form onSubmit={handleExecuteSendSms} className="space-y-4">
               <div>
