@@ -82,6 +82,12 @@ export const isSameTechName = (tech1?: string | null, tech2?: string | null): bo
   return tech1.trim().toLowerCase() === tech2.trim().toLowerCase();
 };
 
+export const isJobCompleted = (status?: string | null): boolean => {
+  if (!status) return false;
+  const s = status.trim().toUpperCase();
+  return s === 'COMPLETED' || s === 'TIMED_OUT' || s === 'FINISHED' || s === 'DONE';
+};
+
 export const parseTimeToDate = (timeStr: string | null | undefined): Date => {
   if (!timeStr) return new Date();
 
@@ -122,9 +128,9 @@ export const computeStrictShiftEarnings = (timeInStr: string | null | undefined,
     const minute = current.getMinutes();
 
     // Strict Shift Rules:
-    // 9:00 AM – 11:00 AM: ₱90 / hour (₱1.50 per minute)
-    // 11:01 AM onwards: ₱80 / hour (₱1.333 per minute)
-    const ratePerMinute = (hour >= 9 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
+    // Morning (8:00 AM – 11:00 AM): ₱90 / hour (₱1.50 per minute)
+    // Afternoon (11:01 AM onwards): ₱80 / hour (₱1.333 per minute)
+    const ratePerMinute = (hour >= 8 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
     totalEarnings += ratePerMinute;
 
     current.setMinutes(current.getMinutes() + 1);
@@ -132,10 +138,10 @@ export const computeStrictShiftEarnings = (timeInStr: string | null | undefined,
   }
 
   if (totalMinutes <= 1) {
-    totalMinutes = 5; // Minimum 5 minutes test allowance
+    totalMinutes = 5; // Minimum 5 minutes shift allowance for testing
     const hour = start.getHours();
     const minute = start.getMinutes();
-    const ratePerMinute = (hour >= 9 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
+    const ratePerMinute = (hour >= 8 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
     totalEarnings = ratePerMinute * 5;
   }
 
@@ -261,7 +267,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             r => (r.jobReference === expectedRef || r.jobReference.startsWith(openJob.jobReference)) && isSameTechName(r.assignedTechnician, techName)
           );
 
-          if (!existsInRepair && openJob.status !== 'COMPLETED') {
+          if (!existsInRepair && !isJobCompleted(openJob.status)) {
             const now = new Date();
             const timeNow = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             const missingAssignedJob = {
@@ -612,10 +618,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const targetRef = target ? target.jobReference : id;
     const baseRef = targetRef.split(' ')[0];
 
-    // Calculate safe earnings if missing
+    // Calculate safe earnings if missing or 0
     let earningsVal = extraData?.jobEarnings;
     if (status === 'COMPLETED' && (earningsVal === undefined || earningsVal === null || earningsVal === 0)) {
-      const computed = computeStrictShiftEarnings(target?.timeInDateObj || target?.timeIn, extraData?.timeOut || '05:00 PM');
+      const computed = computeStrictShiftEarnings(target?.timeInDateObj || target?.timeIn, extraData?.timeOut || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       earningsVal = computed.earnings;
     }
 
