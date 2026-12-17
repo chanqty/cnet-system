@@ -79,70 +79,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isMounted, setIsMounted] = useState(false);
   const [activeModule, setActiveModule] = useState<string>('dashboard');
 
-  const [employees, setEmployees] = useState<Employee[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('cnet_dynamic_employees');
-      if (saved) { try { return JSON.parse(saved); } catch (e) {} }
-    }
-    return INITIAL_CORE_PERSONNEL;
-  });
-
-  const [repairJobs, setRepairJobs] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('cnet_custom_jobs');
-      if (saved) { try { return JSON.parse(saved); } catch (e) {} }
-    }
-    return [];
-  });
-
-  const [openRaiseJobs, setOpenRaiseJobs] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('cnet_open_raise_jobs');
-      if (saved) { try { return JSON.parse(saved); } catch (e) {} }
-    }
-    return [];
-  });
-
-  const [participationTransactions, setParticipationTransactions] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('cnet_participation_transactions');
-      if (saved) { try { return JSON.parse(saved); } catch (e) {} }
-    }
-    return [];
-  });
-
-  const [incentiveConfig, setIncentiveConfig] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('cnet_incentive_config');
-      if (saved) { try { return JSON.parse(saved); } catch (e) {} }
-    }
-    return INITIAL_INCENTIVE_CONFIG;
-  });
-
-  const [collections, setCollections] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('cnet_collections');
-      if (saved) { try { return JSON.parse(saved); } catch (e) {} }
-    }
-    return [];
-  });
-
-  const [remittances, setRemittances] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('cnet_remittances');
-      if (saved) { try { return JSON.parse(saved); } catch (e) {} }
-    }
-    return [];
-  });
-
-  const [expenses, setExpenses] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('cnet_expenses');
-      if (saved) { try { return JSON.parse(saved); } catch (e) {} }
-    }
-    return [];
-  });
-
+  const [employees, setEmployees] = useState<Employee[]>(INITIAL_CORE_PERSONNEL);
+  const [repairJobs, setRepairJobs] = useState<any[]>([]);
+  const [openRaiseJobs, setOpenRaiseJobs] = useState<any[]>([]);
+  const [participationTransactions, setParticipationTransactions] = useState<any[]>([]);
+  const [incentiveConfig, setIncentiveConfig] = useState<any[]>(INITIAL_INCENTIVE_CONFIG);
+  const [collections, setCollections] = useState<any[]>([]);
+  const [remittances, setRemittances] = useState<any[]>([]);
+  const [expenses, setExpenses] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
   const setCurrentUser = (user: Employee | null) => {
@@ -156,37 +100,143 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  // Load after mount & sync
+  // Master Universal Supabase Sync for ALL browsers, incognito, and mobile PWAs
   useEffect(() => {
     setIsMounted(true);
     if (typeof window !== 'undefined') {
       const savedUser = localStorage.getItem('cnet_logged_user');
       if (savedUser) { try { setCurrentUserState(JSON.parse(savedUser)); } catch (e) {} }
 
-      const syncSupabaseMaster = async () => {
+      const fetchAllFromSupabase = async () => {
         try {
+          // 1. Employees
+          const { data: empData } = await supabase.from('employees').select('*');
+          if (empData && empData.length > 0) {
+            setEmployees(empData.map((e: any) => ({
+              id: e.id.toString(),
+              fullName: e.full_name || e.fullName,
+              position: e.position,
+              department: e.department,
+              role: e.role,
+              baseSalary: Number(e.base_salary || e.baseSalary || 0)
+            })));
+          } else {
+            for (const emp of INITIAL_CORE_PERSONNEL) {
+              try {
+                await supabase.from('employees').insert([{
+                  full_name: emp.fullName,
+                  position: emp.position,
+                  department: emp.department,
+                  role: emp.role,
+                  base_salary: emp.baseSalary
+                }]);
+              } catch (err) {}
+            }
+          }
+
+          // 2. Open Raise Jobs
           const { data: orData } = await supabase.from('open_raise_jobs').select('*');
-          if (orData && orData.length > 0) {
-            const dbJobs = orData.map((o: any) => ({
+          if (orData) {
+            setOpenRaiseJobs(orData.map((o: any) => ({
               id: o.id.toString(),
-              jobReference: o.job_reference,
-              clientName: o.client_name,
+              jobReference: o.job_reference || o.jobReference,
+              clientName: o.client_name || o.clientName,
               clientPhone: o.client_phone || o.clientPhone || '+639123456789',
               address: o.address,
-              problemDetails: o.problem_details,
+              problemDetails: o.problem_details || o.problemDetails,
               priority: o.priority || 'PRIORITY',
               status: o.status || 'AVAILABLE',
-              maxSlots: Number(o.max_slots || 4),
+              maxSlots: Number(o.max_slots || o.maxSlots || 4),
               claims: o.claims || []
-            }));
-            setOpenRaiseJobs(dbJobs);
-            localStorage.setItem('cnet_open_raise_jobs', JSON.stringify(dbJobs));
+            })));
+          }
+
+          // 3. Repair Jobs
+          const { data: jobData } = await supabase.from('repair_jobs').select('*');
+          if (jobData) {
+            setRepairJobs(jobData.map((j: any) => ({
+              id: j.id.toString(),
+              jobReference: j.job_reference || j.jobReference,
+              clientName: j.client_name || j.clientName,
+              clientPhone: j.client_phone || j.clientPhone || '+639123456789',
+              address: j.address || 'Field Location',
+              problemDetails: j.problem_details || j.problemDetails,
+              priority: j.priority || 'NORMAL',
+              status: j.status || 'PENDING_ACCEPTANCE',
+              assignedTechnician: j.assigned_technician || j.assignedTechnician,
+              timeIn: j.time_in || j.timeIn,
+              timeInDateObj: j.time_in_date_obj || j.timeInDateObj || null,
+              timeOut: j.time_out || j.timeOut,
+              repairNotes: j.repair_notes || j.repairNotes,
+              jobEarnings: Number(j.job_earnings || j.jobEarnings || 0),
+              durationMinutes: Number(j.duration_minutes || j.durationMinutes || 0),
+              isOpenRaise: j.is_open_raise || j.isOpenRaise || false
+            })));
+          }
+
+          // 4. Collections
+          const { data: colData } = await supabase.from('collections').select('*');
+          if (colData) {
+            setCollections(colData.map((c: any) => ({
+              id: c.id.toString(),
+              ref: c.collection_reference || c.ref,
+              accountNo: c.account_number || c.accountNo,
+              clientName: c.client_name || c.clientName,
+              amount: Number(c.amount || 0),
+              date: c.collection_date || c.date,
+              month: c.payment_month || c.month,
+              method: c.payment_method || c.method,
+              orNumber: c.or_number || c.orNumber,
+              collectedBy: c.collected_by || c.collectedBy
+            })));
+          }
+
+          // 5. Remittances
+          const { data: remData } = await supabase.from('remittances').select('*');
+          if (remData) {
+            setRemittances(remData.map((r: any) => ({
+              id: r.id.toString(),
+              ref: r.remittance_reference || r.ref,
+              amount: Number(r.amount || 0),
+              remittedBy: r.remitted_by || r.remittedBy,
+              date: r.remittance_date || r.date,
+              status: r.status || 'VERIFIED'
+            })));
+          }
+
+          // 6. Expenses
+          const { data: expData } = await supabase.from('expenses').select('*');
+          if (expData) {
+            setExpenses(expData.map((e: any) => ({
+              id: e.id.toString(),
+              description: e.description,
+              amount: Number(e.amount || 0),
+              date: e.expense_date || e.date
+            })));
+          }
+
+          // 7. Participation Transactions
+          const { data: txData } = await supabase.from('participation_transactions').select('*');
+          if (txData) {
+            setParticipationTransactions(txData.map((t: any) => ({
+              id: t.id.toString(),
+              techName: t.tech_name || t.techName,
+              type: t.type,
+              points: Number(t.points || 0),
+              description: t.description,
+              date: t.date
+            })));
           }
         } catch (err) {
-          console.log('Supabase sync active in offline mode');
+          console.log('Supabase universal sync active in offline mode');
         }
       };
-      syncSupabaseMaster();
+
+      fetchAllFromSupabase();
+
+      // Realtime polling sync every 3 seconds for all browsers and PWA devices
+      const interval = setInterval(fetchAllFromSupabase, 3000);
+      return () => clearInterval(interval);
     }
   }, []);
 
@@ -207,35 +257,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [employees, openRaiseJobs, participationTransactions, incentiveConfig, repairJobs, collections, remittances, expenses, currentUser, isMounted]);
 
-  const publishOpenRaiseJob = (job: any) => {
+  const publishOpenRaiseJob = async (job: any) => {
     const updated = [job, ...openRaiseJobs];
     setOpenRaiseJobs(updated);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('cnet_open_raise_jobs', JSON.stringify(updated));
-    }
-    (async () => {
-      try {
-        await supabase.from('open_raise_jobs').insert([{
-          job_reference: job.jobReference,
-          client_name: job.clientName,
-          client_phone: job.clientPhone,
-          address: job.address,
-          problem_details: job.problemDetails,
-          priority: job.priority,
-          status: job.status,
-          max_slots: job.maxSlots,
-          claims: job.claims || []
-        }]);
-      } catch (e) {}
-    })();
+    try {
+      await supabase.from('open_raise_jobs').insert([{
+        job_reference: job.jobReference,
+        client_name: job.clientName,
+        client_phone: job.clientPhone,
+        address: job.address,
+        problem_details: job.problemDetails,
+        priority: job.priority,
+        status: job.status,
+        max_slots: job.maxSlots,
+        claims: job.claims || []
+      }]);
+    } catch (e) {}
   };
 
   const deleteOpenRaiseJob = async (jobId: string) => {
     const updated = openRaiseJobs.filter(j => j.id !== jobId);
     setOpenRaiseJobs(updated);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('cnet_open_raise_jobs', JSON.stringify(updated));
-    }
     try {
       await supabase.from('open_raise_jobs').delete().eq('id', jobId);
     } catch (e) {}
@@ -280,11 +322,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     setOpenRaiseJobs(updatedJobs);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('cnet_open_raise_jobs', JSON.stringify(updatedJobs));
-    }
 
     const clientPhone = job.clientPhone || job.client_phone || '+639123456789';
+
+    const now = new Date();
+    const timeNow = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     const newAssignedJob = {
       id: `or-assigned-${Date.now()}`,
@@ -296,7 +338,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       priority: job.priority,
       status: 'TIMED_IN',
       assignedTechnician: currentUser.fullName,
-      timeIn: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      timeIn: timeNow,
+      timeInDateObj: now.toISOString(),
       isOpenRaise: true
     };
     setRepairJobs([newAssignedJob, ...repairJobs]);
@@ -307,19 +350,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       type: 'GRAB_OPEN_RAISE',
       points: 5,
       description: `Successfully grabbed Open Raise job ${job.jobReference} (Slot ${updatedClaims.length}/${maxSlots})`,
-      date: new Date().toISOString().split('T')[0]
+      date: now.toISOString().split('T')[0]
     };
-    const updatedTxs = [newTx, ...participationTransactions];
-    setParticipationTransactions(updatedTxs);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('cnet_participation_transactions', JSON.stringify(updatedTxs));
-    }
+    setParticipationTransactions([newTx, ...participationTransactions]);
 
     try {
       await supabase.from('open_raise_jobs').update({
         claims: updatedClaims,
         status: isFull ? 'FULLY_CLAIMED' : 'AVAILABLE'
       }).eq('id', jobId);
+
+      await supabase.from('repair_jobs').insert([{
+        job_reference: newAssignedJob.jobReference,
+        client_name: newAssignedJob.clientName,
+        client_phone: newAssignedJob.clientPhone,
+        address: newAssignedJob.address,
+        problem_details: newAssignedJob.problemDetails,
+        priority: newAssignedJob.priority,
+        status: newAssignedJob.status,
+        assigned_technician: newAssignedJob.assignedTechnician,
+        time_in: newAssignedJob.timeIn,
+        time_in_date_obj: newAssignedJob.timeInDateObj,
+        is_open_raise: true
+      }]);
 
       await supabase.from('participation_transactions').insert([{
         tech_name: newTx.techName,
@@ -335,17 +388,95 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIncentiveConfig(newConfig);
   };
 
-  const addCollection = async (col: any) => { setCollections([col, ...collections]); };
-  const addRepairJob = async (job: any) => { setRepairJobs([job, ...repairJobs]); };
+  const addCollection = async (col: any) => {
+    setCollections([col, ...collections]);
+    try {
+      await supabase.from('collections').insert([{
+        collection_reference: col.ref,
+        account_number: col.accountNo,
+        client_name: col.clientName,
+        amount: col.amount,
+        collection_date: col.date,
+        payment_month: col.month,
+        payment_method: col.method,
+        or_number: col.orNumber,
+        collected_by: col.collectedBy
+      }]);
+    } catch (e) {}
+  };
+
+  const addRepairJob = async (job: any) => {
+    setRepairJobs([job, ...repairJobs]);
+    try {
+      await supabase.from('repair_jobs').insert([{
+        job_reference: job.jobReference,
+        client_name: job.clientName,
+        client_phone: job.clientPhone,
+        address: job.address,
+        problem_details: job.problemDetails,
+        priority: job.priority,
+        status: job.status,
+        assigned_technician: job.assignedTechnician,
+        time_in: job.timeIn,
+        time_in_date_obj: job.timeInDateObj,
+        is_open_raise: job.isOpenRaise || false
+      }]);
+    } catch (e) {}
+  };
+
   const deleteRepairJob = async (id: string, ref: string) => {
     setRepairJobs(repairJobs.filter(j => j.id !== id && j.jobReference !== ref));
+    try {
+      await supabase.from('repair_jobs').delete().eq('job_reference', ref);
+    } catch (e) {}
   };
+
   const updateJobStatus = async (id: string, status: string) => {
     setRepairJobs(repairJobs.map(j => j.id === id ? { ...j, status } : j));
+    try {
+      const target = repairJobs.find(j => j.id === id);
+      if (target) {
+        await supabase.from('repair_jobs').update({ status }).eq('job_reference', target.jobReference);
+      }
+    } catch (e) {}
   };
-  const addRemittance = async (rem: any) => { setRemittances([rem, ...remittances]); };
-  const addExpense = async (exp: any) => { setExpenses([exp, ...expenses]); };
-  const addEmployee = async (emp: Employee) => { setEmployees([...employees, emp]); };
+
+  const addRemittance = async (rem: any) => {
+    setRemittances([rem, ...remittances]);
+    try {
+      await supabase.from('remittances').insert([{
+        remittance_reference: rem.ref,
+        amount: rem.amount,
+        remitted_by: rem.remittedBy,
+        remittance_date: rem.date,
+        status: rem.status
+      }]);
+    } catch (e) {}
+  };
+
+  const addExpense = async (exp: any) => {
+    setExpenses([exp, ...expenses]);
+    try {
+      await supabase.from('expenses').insert([{
+        description: exp.description,
+        amount: exp.amount,
+        expense_date: exp.date
+      }]);
+    } catch (e) {}
+  };
+
+  const addEmployee = async (emp: Employee) => {
+    setEmployees([...employees, emp]);
+    try {
+      await supabase.from('employees').insert([{
+        full_name: emp.fullName,
+        position: emp.position,
+        department: emp.department,
+        role: emp.role,
+        base_salary: emp.baseSalary
+      }]);
+    } catch (e) {}
+  };
 
   const deleteEmployee = async (id: string, name: string) => {
     if (name === 'Sarah' || name === 'Ben') {
@@ -354,6 +485,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     const updated = employees.filter(e => e.id !== id);
     setEmployees(updated);
+    try {
+      await supabase.from('employees').delete().eq('id', id);
+    } catch (e) {}
     alert(`Personnel account for ${name} and their associated data have been successfully deleted.`);
   };
 
@@ -366,13 +500,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setOpenRaiseJobs([]);
       setParticipationTransactions([]);
       if (typeof window !== 'undefined') {
-        localStorage.removeItem('cnet_collections');
-        localStorage.removeItem('cnet_remittances');
-        localStorage.removeItem('cnet_expenses');
-        localStorage.removeItem('cnet_custom_jobs');
-        localStorage.removeItem('cnet_open_raise_jobs');
-        localStorage.removeItem('cnet_participation_transactions');
-        localStorage.setItem('cnet_attendance_records', JSON.stringify([]));
+        localStorage.clear();
       }
       alert('System successfully reset for a brand new start!');
       window.location.reload();
