@@ -517,9 +517,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         priority: job.priority,
         status: 'TIMED_IN',
         assigned_technician: currentUser.fullName,
-        time_in: timeNow,
-        time_in_date_obj: now.toISOString(),
-        is_open_raise: true
+        time_in: timeNow
       }]);
 
       await supabase.from('participation_transactions').insert([newTx]);
@@ -563,9 +561,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         priority: job.priority,
         status: job.status,
         assigned_technician: job.assignedTechnician,
-        time_in: job.timeIn,
-        time_in_date_obj: job.timeInDateObj,
-        is_open_raise: job.isOpenRaise || false
+        time_in: job.timeIn
       }]);
     } catch (e) {}
     await fetchAllFromSupabase();
@@ -580,7 +576,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await fetchAllFromSupabase();
   };
 
-  // Idempotent & Financial Protection for Repair Job Updates
+  // Idempotent & Financial Protection for Repair Job Updates with Guaranteed Upsert / Update
   const updateJobStatus = async (id: string, status: string, extraData?: any) => {
     // 1. Optimistic local state update
     setRepairJobs(prev => prev.map(j => {
@@ -593,7 +589,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const target = repairJobs.find(j => j.id === id || j.jobReference === id);
       if (target) {
-        // Prevent duplicate processing if already completed
+        // Prevent duplicate processing if already completed in DB
         if (target.status === 'COMPLETED' && status === 'COMPLETED') {
           console.log('Job already completed in DB. Idempotent skip.');
           return;
@@ -609,13 +605,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const baseRef = target.jobReference.split(' ')[0];
 
-        // Robust multi-match DB update to guarantee DB row update
-        if (!isNaN(Number(target.id))) {
-          await supabase.from('repair_jobs').update(updatePayload).eq('id', Number(target.id));
-        }
+        // Check if DB has the row
+        const { data: existingDb } = await supabase
+          .from('repair_jobs')
+          .select('id')
+          .or(`job_reference.eq."${target.jobReference}",job_reference.ilike."${baseRef}%"`);
 
-        await supabase.from('repair_jobs').update(updatePayload).eq('job_reference', target.jobReference);
-        await supabase.from('repair_jobs').update(updatePayload).ilike('job_reference', `${baseRef}%`);
+        if (existingDb && existingDb.length > 0) {
+          // Row exists -> Update
+          if (!isNaN(Number(target.id))) {
+            await supabase.from('repair_jobs').update(updatePayload).eq('id', Number(target.id));
+          }
+          await supabase.from('repair_jobs').update(updatePayload).eq('job_reference', target.jobReference);
+          await supabase.from('repair_jobs').update(updatePayload).ilike('job_reference', `${baseRef}%`);
+        } else {
+          // Row does NOT exist in Supabase -> Insert completed row!
+          await supabase.from('repair_jobs').insert([{
+            job_reference: target.jobReference,
+            client_name: target.clientName,
+            client_phone: target.clientPhone || '+639123456789',
+            address: target.address,
+            problem_details: target.problemDetails,
+            priority: target.priority || 'NORMAL',
+            status: status,
+            assigned_technician: target.assignedTechnician,
+            time_in: target.timeIn,
+            time_out: updatePayload.time_out || extraData?.timeOut,
+            repair_notes: updatePayload.repair_notes || extraData?.repairNotes,
+            job_earnings: updatePayload.job_earnings || extraData?.jobEarnings || 0,
+            duration_minutes: updatePayload.duration_minutes || extraData?.durationMinutes || 0,
+            is_open_raise: true
+          }]);
+        }
       }
     } catch (e) {
       console.error('Supabase status update error:', e);

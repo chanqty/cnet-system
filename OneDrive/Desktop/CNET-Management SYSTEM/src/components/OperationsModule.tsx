@@ -56,16 +56,17 @@ export const OperationsModule: React.FC = () => {
     setShowRepairModal(true);
   };
 
-  const handleSubmitRepairReport = (e: React.FormEvent) => {
+  const handleSubmitRepairReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedJobForRepair) return;
 
     const timeOutNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    updateJobStatus(selectedJobForRepair.id, 'COMPLETED', {
+    await updateJobStatus(selectedJobForRepair.id, 'COMPLETED', {
       timeOut: timeOutNow,
       repairNotes
     });
+
     setShowRepairModal(false);
     setSelectedJobForRepair(null);
     setRepairNotes('');
@@ -94,7 +95,7 @@ export const OperationsModule: React.FC = () => {
   };
 
   const displayedJobs = isTechnician
-    ? repairJobs.filter(j => j.assignedTechnician === currentUser?.fullName)
+    ? repairJobs.filter(j => j.assignedTechnician === currentUser?.fullName && j.status !== 'COMPLETED')
     : repairJobs;
 
   return (
@@ -148,7 +149,7 @@ export const OperationsModule: React.FC = () => {
               {displayedJobs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-slate-400">
-                    {isTechnician ? 'No repair jobs currently assigned to you.' : 'No repair jobs in queue.'}
+                    {isTechnician ? 'No active repair jobs currently assigned to you.' : 'No repair jobs in queue.'}
                   </td>
                 </tr>
               ) : (
