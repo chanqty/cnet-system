@@ -216,7 +216,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }));
       }
 
-      // 4. CRITICAL REPAIR LINEUP GUARD: Synthesize missing repair jobs from claims ONLY if not in DB
+      // 4. CRITICAL REPAIR LINEUP GUARD: Synthesize missing repair jobs from claims ONLY if openJob is NOT completed!
       const synthesizedRepairJobs = [...currentRepairJobs];
       for (const openJob of parsedOrJobs) {
         const claims: string[] = openJob.claims || [];
@@ -231,7 +231,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             r => (r.jobReference === expectedRef || r.jobReference.startsWith(openJob.jobReference)) && r.assignedTechnician === techName
           );
 
-          if (!existsInRepair) {
+          if (!existsInRepair && openJob.status !== 'COMPLETED') {
             const now = new Date();
             const timeNow = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             const missingAssignedJob = {
@@ -517,9 +517,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         priority: job.priority,
         status: 'TIMED_IN',
         assigned_technician: currentUser.fullName,
-        time_in: timeNow,
-        time_in_date_obj: now.toISOString(),
-        is_open_raise: true
+        time_in: timeNow
       }]);
 
       await supabase.from('participation_transactions').insert([newTx]);
@@ -563,9 +561,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         priority: job.priority,
         status: job.status,
         assigned_technician: job.assignedTechnician,
-        time_in: job.timeIn,
-        time_in_date_obj: job.timeInDateObj,
-        is_open_raise: job.isOpenRaise || false
+        time_in: job.timeIn
       }]);
     } catch (e) {}
     await fetchAllFromSupabase();
@@ -580,7 +576,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await fetchAllFromSupabase();
   };
 
-  // Guaranteed Supabase DB Status Update with Base Reference Wildcard Match & Upsert Fallback
+  // Guaranteed Supabase DB Status Update with Base Reference Wildcard Match & Safe Schema Payload
   const updateJobStatus = async (id: string, status: string, extraData?: any) => {
     const target = repairJobs.find(j => j.id === id || j.jobReference === id || (j.jobReference && id && j.jobReference.startsWith(id.split(' ')[0])));
     const targetRef = target ? target.jobReference : id;
@@ -594,23 +590,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return j;
     }));
 
-    const updatePayload: any = { status };
-    if (extraData?.timeIn) updatePayload.time_in = extraData.timeIn;
-    if (extraData?.timeInDateObj) updatePayload.time_in_date_obj = extraData.timeInDateObj;
-    if (extraData?.timeOut) updatePayload.time_out = extraData.timeOut;
-    if (extraData?.repairNotes) updatePayload.repair_notes = extraData.repairNotes;
-    if (extraData?.jobEarnings !== undefined) updatePayload.job_earnings = extraData.jobEarnings;
-    if (extraData?.durationMinutes !== undefined) updatePayload.duration_minutes = extraData.durationMinutes;
+    // Safe DB payload using verified schema column names ONLY!
+    const safePayload: any = {
+      status: status
+    };
+    if (extraData?.timeOut) safePayload.time_out = extraData.timeOut;
+    if (extraData?.repairNotes) safePayload.repair_notes = extraData.repairNotes;
+    if (extraData?.jobEarnings !== undefined) safePayload.job_earnings = extraData.jobEarnings;
 
     try {
-      // 2. Perform robust update on Supabase matching base reference prefix (e.g. OPEN-RAISE-270%)
+      // 2. Perform robust update on repair_jobs table matching base reference prefix
       const { data: updatedData, error: updateErr } = await supabase
         .from('repair_jobs')
-        .update(updatePayload)
+        .update(safePayload)
         .ilike('job_reference', `${baseRef}%`)
         .select();
 
-      // 3. If 0 rows were updated in Supabase (synthesized job not yet in DB table)
+      // 3. If 0 rows were updated in repair_jobs (synthesized job not yet in DB table)
       if (!updateErr && (!updatedData || updatedData.length === 0)) {
         await supabase.from('repair_jobs').insert([{
           job_reference: targetRef,
@@ -622,19 +618,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           status: status,
           assigned_technician: target?.assignedTechnician || currentUser?.fullName || 'Technician',
           time_in: target?.timeIn || '09:00 AM',
-          time_in_date_obj: target?.timeInDateObj || new Date().toISOString(),
-          time_out: updatePayload.time_out || extraData?.timeOut,
-          repair_notes: updatePayload.repair_notes || extraData?.repairNotes,
-          job_earnings: updatePayload.job_earnings || extraData?.jobEarnings || 0,
-          duration_minutes: updatePayload.duration_minutes || extraData?.durationMinutes || 0,
-          is_open_raise: true
+          time_out: safePayload.time_out || '05:00 PM',
+          repair_notes: safePayload.repair_notes || 'Completed',
+          job_earnings: safePayload.job_earnings || 0
         }]);
+      }
+
+      // 4. Update open_raise_jobs status to COMPLETED if applicable
+      if (baseRef.startsWith('OPEN-RAISE')) {
+        await supabase
+          .from('open_raise_jobs')
+          .update({ status: status })
+          .ilike('job_reference', `${baseRef}%`);
       }
     } catch (e) {
       console.error('Supabase repair_jobs status update error:', e);
     }
 
-    // 4. Refresh master state from DB to sync ALL connected clients
+    // 5. Refresh master state from DB to sync ALL connected clients
     await fetchAllFromSupabase();
   };
 
