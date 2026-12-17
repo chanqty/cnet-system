@@ -119,7 +119,7 @@ export const Dashboard: React.FC = () => {
           </div>
           <p className="text-3xl font-black text-slate-900 mt-3 font-mono">{employees.length}</p>
           <p className="text-xs text-blue-600 mt-1 font-bold flex items-center gap-1">
-            <span className="w-2 h-2 bg-blue-500 rounded-full animate-ping"></span> 17 Techs, Staff, HR, Admin
+            <span className="w-2 h-2 bg-blue-500 rounded-full animate-ping"></span> {employees.length} Techs, Staff, HR, Admin
           </p>
         </div>
 
@@ -250,7 +250,7 @@ export const Dashboard: React.FC = () => {
         <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm space-y-4">
           <h3 className="text-lg font-extrabold text-slate-900 flex items-center justify-between border-b pb-3">
             <span>Digital Network Personnel Roster</span>
-            <span className="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full font-bold">22 Personnel</span>
+            <span className="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full font-bold">{employees.length} Personnel</span>
           </h3>
           <div className="max-h-72 overflow-y-auto space-y-2.5 pr-2">
             {employees.map((emp) => (
