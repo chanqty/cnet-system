@@ -16,6 +16,8 @@ export const TechnicianTimerModule: React.FC = () => {
   const [selectedJobForRepair, setSelectedJobForRepair] = useState<any>(null);
   const [repairNotes, setRepairNotes] = useState('');
   const [toastMsg, setToastMsg] = useState('');
+  const [toastIsError, setToastIsError] = useState(false);
+  const [isSubmittingRepair, setIsSubmittingRepair] = useState(false);
 
   // Active technician jobs ONLY (completed jobs automatically disappear from active timer line-up)
   const activeTechnicianJobs = repairJobs.filter(
@@ -23,6 +25,7 @@ export const TechnicianTimerModule: React.FC = () => {
   );
 
   const showToast = (msg: string) => {
+    setToastIsError(false);
     setToastMsg(msg);
     setTimeout(() => setToastMsg(''), 5000);
   };
@@ -100,58 +103,64 @@ export const TechnicianTimerModule: React.FC = () => {
     };
   };
 
-  const handleSubmitRepairReport = (e: React.FormEvent) => {
+  const handleSubmitRepairReport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedJobForRepair) return;
+    if (!selectedJobForRepair || isSubmittingRepair) return;
 
     const now = new Date();
     const timeOutNow = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const start = selectedJobForRepair.timeInDateObj
+      ? new Date(selectedJobForRepair.timeInDateObj)
+      : now;
+    const { earnings: finalEarnings, minutes: durationMinutes } = calculateStrictEarnings(start, now);
+    const hourlyRate = durationMinutes > 0
+      ? Math.round((finalEarnings / durationMinutes) * 60 * 100) / 100
+      : 0;
 
-    let finalEarnings = 1.50;
-    let durationMinutes = 1;
+    setIsSubmittingRepair(true);
+    try {
+      await updateJobStatus(selectedJobForRepair.id, 'COMPLETED', {
+        timeOut: timeOutNow,
+        timeOutDateObj: now.toISOString(),
+        completedAt: now.toISOString(),
+        repairNotes,
+        jobEarnings: finalEarnings,
+        durationMinutes,
+        hourlyRate
+      });
 
-    if (selectedJobForRepair.timeInDateObj) {
-      const start = new Date(selectedJobForRepair.timeInDateObj);
-      const end = now;
-      const res = calculateStrictEarnings(start, end);
-      finalEarnings = res.earnings;
-      durationMinutes = res.minutes;
-    }
-
-    // Mark completed and save earnings to DB. Job automatically leaves active line-up!
-    updateJobStatus(selectedJobForRepair.id, 'COMPLETED', {
-      timeOut: timeOutNow,
-      repairNotes,
-      jobEarnings: finalEarnings,
-      durationMinutes
-    });
-
-    if (selectedJobForRepair.isOpenRaise) {
-      const newTx = {
-        id: Date.now().toString(),
-        techName: currentUser?.fullName || 'Technician',
-        type: 'COMPLETE_OPEN_RAISE',
-        points: 50,
-        description: `Successfully completed Open Raise job ${selectedJobForRepair.jobReference}`,
-        date: new Date().toISOString().split('T')[0]
-      };
-      participationTransactions.unshift(newTx);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('cnet_participation_transactions', JSON.stringify(participationTransactions));
+      if (selectedJobForRepair.isOpenRaise) {
+        const newTx = {
+          id: Date.now().toString(),
+          techName: currentUser?.fullName || 'Technician',
+          type: 'COMPLETE_OPEN_RAISE',
+          points: 50,
+          description: `Successfully completed Open Raise job ${selectedJobForRepair.jobReference}`,
+          date: now.toISOString().split('T')[0]
+        };
+        participationTransactions.unshift(newTx);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('cnet_participation_transactions', JSON.stringify(participationTransactions));
+        }
       }
-    }
 
-    setShowRepairModal(false);
-    setSelectedJobForRepair(null);
-    setRepairNotes('');
-    showToast(`Repair completed in ${durationMinutes} min(s)! Computed earnings: ₱${finalEarnings.toFixed(2)}. Job moved to Completed History.`);
+      setShowRepairModal(false);
+      setSelectedJobForRepair(null);
+      setRepairNotes('');
+      showToast(`Repair completed in ${durationMinutes} min(s)! Computed earnings: ₱${finalEarnings.toFixed(2)}. Job moved to Completed History.`);
+    } catch (error) {
+      setToastIsError(true);
+      setToastMsg(`Repair completion was not confirmed in Supabase: ${error instanceof Error ? error.message : 'Database write failed.'}`);
+    } finally {
+      setIsSubmittingRepair(false);
+    }
   };
 
   return (
     <div className="space-y-6 w-full">
       {toastMsg && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-sm font-bold flex items-center gap-3 shadow-lg animate-fadeIn">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+        <div className={`p-4 rounded-2xl text-sm font-bold flex items-center gap-3 shadow-lg animate-fadeIn ${toastIsError ? 'bg-red-50 border border-red-200 text-red-800' : 'bg-emerald-50 border border-emerald-200 text-emerald-800'}`}>
+          <CheckCircle2 className={`w-5 h-5 shrink-0 ${toastIsError ? 'text-red-600' : 'text-emerald-600'}`} />
           <span>{toastMsg}</span>
         </div>
       )}
@@ -362,10 +371,11 @@ export const TechnicianTimerModule: React.FC = () => {
                 </button>
                 <button
                   type="submit"
+                  disabled={isSubmittingRepair}
                   style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
-                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer"
+                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                 >
-                  Confirm Time Out & Complete
+                  {isSubmittingRepair ? 'Saving completion...' : 'Confirm Time Out & Complete'}
                 </button>
               </div>
             </form>

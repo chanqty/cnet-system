@@ -25,9 +25,12 @@ create table if not exists public.repair_jobs (
     time_in text,
     time_in_date_obj text,
     time_out text,
+    time_out_date_obj timestamp with time zone,
     repair_notes text,
     job_earnings numeric default 0,
     duration_minutes integer default 0,
+    hourly_rate numeric default 0,
+    completed_at timestamp with time zone,
     is_open_raise boolean default false,
     created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
@@ -115,9 +118,22 @@ create table if not exists public.audit_logs (
 );
 
 -- Safely add missing columns to existing tables
+alter table public.repair_jobs add column if not exists client_name text;
 alter table public.repair_jobs add column if not exists client_phone text default '+639123456789';
+alter table public.repair_jobs add column if not exists address text;
+alter table public.repair_jobs add column if not exists problem_details text;
+alter table public.repair_jobs add column if not exists priority text default 'NORMAL';
+alter table public.repair_jobs add column if not exists status text default 'PENDING_ACCEPTANCE';
+alter table public.repair_jobs add column if not exists assigned_technician text;
+alter table public.repair_jobs add column if not exists time_in text;
 alter table public.repair_jobs add column if not exists time_in_date_obj text;
+alter table public.repair_jobs add column if not exists time_out text;
+alter table public.repair_jobs add column if not exists time_out_date_obj timestamp with time zone;
+alter table public.repair_jobs add column if not exists repair_notes text;
+alter table public.repair_jobs add column if not exists job_earnings numeric default 0;
 alter table public.repair_jobs add column if not exists duration_minutes integer default 0;
+alter table public.repair_jobs add column if not exists hourly_rate numeric default 0;
+alter table public.repair_jobs add column if not exists completed_at timestamp with time zone;
 alter table public.repair_jobs add column if not exists is_open_raise boolean default false;
 alter table public.open_raise_jobs add column if not exists client_phone text default '+639123456789';
 

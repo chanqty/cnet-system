@@ -16,6 +16,8 @@ export const OperationsModule: React.FC = () => {
   const [selectedJobForRepair, setSelectedJobForRepair] = useState<any>(null);
   const [repairNotes, setRepairNotes] = useState('');
   const [toastMsg, setToastMsg] = useState('');
+  const [toastIsError, setToastIsError] = useState(false);
+  const [isSubmittingRepair, setIsSubmittingRepair] = useState(false);
 
   const technicians = employees.filter(e => e.role === 'TECHNICIAN');
   const [assignedTech, setAssignedTech] = useState(technicians[0]?.fullName || 'Christian Saruna');
@@ -24,6 +26,7 @@ export const OperationsModule: React.FC = () => {
   const isTechnician = currentUser?.role === 'TECHNICIAN';
 
   const showToast = (msg: string) => {
+    setToastIsError(false);
     setToastMsg(msg);
     setTimeout(() => setToastMsg(''), 4500);
   };
@@ -60,20 +63,36 @@ export const OperationsModule: React.FC = () => {
     e.preventDefault();
     if (!selectedJobForRepair) return;
 
-    const timeOutNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const computed = computeStrictShiftEarnings(selectedJobForRepair.timeInDateObj || selectedJobForRepair.timeIn, timeOutNow);
+    if (isSubmittingRepair) return;
+    const now = new Date();
+    const timeOutNow = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const computed = computeStrictShiftEarnings(selectedJobForRepair.timeInDateObj || selectedJobForRepair.timeIn, now.toISOString());
+    const hourlyRate = computed.minutes > 0
+      ? Math.round((computed.earnings / computed.minutes) * 60 * 100) / 100
+      : 0;
 
-    await updateJobStatus(selectedJobForRepair.id, 'COMPLETED', {
-      timeOut: timeOutNow,
-      repairNotes,
-      jobEarnings: computed.earnings,
-      durationMinutes: computed.minutes
-    });
+    setIsSubmittingRepair(true);
+    try {
+      await updateJobStatus(selectedJobForRepair.id, 'COMPLETED', {
+        timeOut: timeOutNow,
+        timeOutDateObj: now.toISOString(),
+        completedAt: now.toISOString(),
+        repairNotes,
+        jobEarnings: computed.earnings,
+        durationMinutes: computed.minutes,
+        hourlyRate
+      });
 
-    setShowRepairModal(false);
-    setSelectedJobForRepair(null);
-    setRepairNotes('');
-    showToast(`Repair report submitted! Computed earnings: ₱${computed.earnings.toFixed(2)} (${computed.minutes} mins). Job ${selectedJobForRepair.jobReference} marked as COMPLETED!`);
+      setShowRepairModal(false);
+      setSelectedJobForRepair(null);
+      setRepairNotes('');
+      showToast(`Repair report submitted! Computed earnings: ₱${computed.earnings.toFixed(2)} (${computed.minutes} mins). Job ${selectedJobForRepair.jobReference} marked as COMPLETED!`);
+    } catch (error) {
+      setToastIsError(true);
+      setToastMsg(`Repair completion was not confirmed in Supabase: ${error instanceof Error ? error.message : 'Database write failed.'}`);
+    } finally {
+      setIsSubmittingRepair(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -105,8 +124,8 @@ export const OperationsModule: React.FC = () => {
     <div className="space-y-6 w-full">
       {/* Smooth Toast Notification Banner */}
       {toastMsg && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-sm font-bold flex items-center gap-3 shadow-lg transition-all duration-300 transform scale-100">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+        <div className={`p-4 rounded-2xl text-sm font-bold flex items-center gap-3 shadow-lg transition-all duration-300 transform scale-100 ${toastIsError ? 'bg-red-50 border border-red-200 text-red-800' : 'bg-emerald-50 border border-emerald-200 text-emerald-800'}`}>
+          <CheckCircle2 className={`w-5 h-5 shrink-0 ${toastIsError ? 'text-red-600' : 'text-emerald-600'}`} />
           <span>{toastMsg}</span>
         </div>
       )}
@@ -281,10 +300,11 @@ export const OperationsModule: React.FC = () => {
                 </button>
                 <button
                   type="submit"
+                  disabled={isSubmittingRepair}
                   style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
-                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer"
+                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                 >
-                  Confirm Time Out & Complete
+                  {isSubmittingRepair ? 'Saving completion...' : 'Confirm Time Out & Complete'}
                 </button>
               </div>
             </form>
