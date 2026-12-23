@@ -97,7 +97,7 @@ export const parseTimeToDate = (timeStr: string | null | undefined): Date => {
     return parsed;
   }
 
-  // If it's a time string like "04:05 PM" or "16:05"
+  // If it's a time string like "09:02 PM" or "21:02" or "04:05 PM"
   const now = new Date();
   const match = timeStr.match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
   if (match) {
@@ -137,12 +137,12 @@ export const computeStrictShiftEarnings = (timeInStr: string | null | undefined,
     totalMinutes++;
   }
 
-  if (totalMinutes <= 1) {
-    totalMinutes = 5; // Minimum 5 minutes shift allowance for testing
+  if (totalMinutes === 0) {
+    totalMinutes = 1; // Exactly 1 minute if clocked in/out instantly
     const hour = start.getHours();
     const minute = start.getMinutes();
     const ratePerMinute = (hour >= 8 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
-    totalEarnings = ratePerMinute * 5;
+    totalEarnings = ratePerMinute;
   }
 
   return {
@@ -619,16 +619,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const baseRef = targetRef.split(' ')[0];
 
     // Calculate safe earnings if missing or 0
-    let earningsVal = extraData?.jobEarnings;
-    if (status === 'COMPLETED' && (earningsVal === undefined || earningsVal === null || earningsVal === 0)) {
-      const computed = computeStrictShiftEarnings(target?.timeInDateObj || target?.timeIn, extraData?.timeOut || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-      earningsVal = computed.earnings;
-    }
+    let computedRes = computeStrictShiftEarnings(target?.timeInDateObj || target?.timeIn, extraData?.timeOut || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    let earningsVal = extraData?.jobEarnings !== undefined && extraData?.jobEarnings > 0 ? extraData.jobEarnings : computedRes.earnings;
+    let durationMins = extraData?.durationMinutes !== undefined && extraData?.durationMinutes > 0 ? extraData.durationMinutes : computedRes.minutes;
 
     // 1. Optimistic local state update
     setRepairJobs(prev => prev.map(j => {
       if (j.id === id || j.jobReference === targetRef || (j.jobReference && j.jobReference.startsWith(baseRef))) {
-        return { ...j, status, jobEarnings: earningsVal, ...(extraData || {}) };
+        return { ...j, status, jobEarnings: earningsVal, durationMinutes: durationMins, ...(extraData || {}) };
       }
       return j;
     }));
@@ -640,6 +638,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (extraData?.timeOut) safePayload.time_out = extraData.timeOut;
     if (extraData?.repairNotes) safePayload.repair_notes = extraData.repairNotes;
     if (earningsVal !== undefined) safePayload.job_earnings = earningsVal;
+    if (durationMins !== undefined) safePayload.duration_minutes = durationMins;
 
     try {
       // 2. Perform robust update on repair_jobs table matching base reference prefix
@@ -663,7 +662,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           time_in: target?.timeIn || '09:00 AM',
           time_out: safePayload.time_out || '05:00 PM',
           repair_notes: safePayload.repair_notes || 'Completed',
-          job_earnings: safePayload.job_earnings || earningsVal || 0
+          job_earnings: safePayload.job_earnings || earningsVal || 0,
+          duration_minutes: safePayload.duration_minutes || durationMins || 1
         }]);
       }
 

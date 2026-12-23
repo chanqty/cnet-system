@@ -1,12 +1,12 @@
 'use client';
 
 import React from 'react';
-import { useApp, computeStrictShiftEarnings, isSameTechName } from '@/context/AppContext';
+import { useApp, computeStrictShiftEarnings, isSameTechName, isJobCompleted } from '@/context/AppContext';
 import { DollarSign, Clock, CheckCircle2 } from 'lucide-react';
 
 export const TechnicianEarningsModule: React.FC = () => {
   const { repairJobs, currentUser } = useApp();
-  const techJobs = repairJobs.filter(j => isSameTechName(j.assignedTechnician, currentUser?.fullName) && j.status === 'COMPLETED');
+  const techJobs = repairJobs.filter(j => isSameTechName(j.assignedTechnician, currentUser?.fullName) && isJobCompleted(j.status));
 
   const getStrictEarnings = (job: any) => {
     if (job.jobEarnings && Number(job.jobEarnings) > 0) {
@@ -14,6 +14,20 @@ export const TechnicianEarningsModule: React.FC = () => {
     }
     const computed = computeStrictShiftEarnings(job.timeInDateObj || job.timeIn, job.timeOut);
     return computed.earnings;
+  };
+
+  const getJobDurationText = (job: any) => {
+    if (job.durationMinutes && Number(job.durationMinutes) > 0) {
+      const totalMins = Number(job.durationMinutes);
+      const hrs = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      return hrs > 0 ? `${hrs} hr ${mins} mins` : `${mins} min(s)`;
+    }
+    const computed = computeStrictShiftEarnings(job.timeInDateObj || job.timeIn, job.timeOut);
+    const totalMins = computed.minutes;
+    const hrs = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    return hrs > 0 ? `${hrs} hr ${mins} mins` : `${mins} min(s)`;
   };
 
   const totalRepairEarnings = techJobs.reduce((acc, j) => {
@@ -56,13 +70,16 @@ export const TechnicianEarningsModule: React.FC = () => {
           ) : (
             techJobs.map((job) => {
               const earnings = getStrictEarnings(job);
+              const durationText = getJobDurationText(job);
               return (
                 <div key={job.id} className="py-4 flex items-center justify-between">
                   <div>
                     <span className="font-mono font-bold text-blue-600 text-xs">{job.jobReference}</span>
                     <h4 className="font-extrabold text-slate-800 text-sm mt-0.5">{job.clientName}</h4>
                     <p className="text-xs text-slate-500"><b>Repair Done:</b> {job.repairNotes || 'Completed'}</p>
-                    <p className="text-[10px] font-mono text-slate-400 mt-1">In: {job.timeIn} | Out: {job.timeOut || 'Completed'}</p>
+                    <p className="text-[10px] font-mono text-slate-400 mt-1">
+                      In: {job.timeIn} | Out: {job.timeOut || 'Completed'} | ⏱️ {durationText}
+                    </p>
                   </div>
                   <div className="text-right">
                     <span className="text-base font-black text-emerald-600 font-mono">₱{earnings.toFixed(2)}</span>
