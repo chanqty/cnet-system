@@ -247,18 +247,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             priority: j.priority || 'NORMAL',
             status: j.status || 'PENDING_ACCEPTANCE',
             assignedTechnician: j.assigned_technician || j.assignedTechnician,
-            timeIn: permanentTimeInStr, // Immutable fixed Time In display string
-            timeInDateObj: rawTimeInObj, // Immutable fixed ISO Date object string
+            timeIn: permanentTimeInStr,
+            timeInDateObj: rawTimeInObj,
             timeOut: j.time_out || j.timeOut,
             repairNotes: j.repair_notes || j.repairNotes,
             jobEarnings: Number(j.job_earnings || j.jobEarnings || 0),
             durationMinutes: Number(j.duration_minutes || j.durationMinutes || 0),
-            isOpenRaise: j.is_open_raise || (j.job_reference ? j.job_reference.includes('OPEN-RAISE') : false)
+            isOpenRaise: j.is_open_raise || (j.job_reference ? j.job_reference.includes('OPEN-RAISE') : false),
+            createdAt: j.created_at
           };
         });
       }
 
-      // 4. CRITICAL REPAIR LINEUP GUARD: Synthesize missing repair jobs with FIXED immutable timestamps!
+      // 4. CRITICAL REPAIR LINEUP GUARD: Synthesize missing repair jobs from claims ONLY if openJob is NOT completed!
       const synthesizedRepairJobs = [...currentRepairJobs];
       for (const openJob of parsedOrJobs) {
         const claims: string[] = openJob.claims || [];
@@ -274,7 +275,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           );
 
           if (!existsInRepair && !isJobCompleted(openJob.status)) {
-            // FIXED IMMUTABLE TIMESTAMP DERIVED FROM openJob.createdAt SO IT NEVER DRIFTS/RE-GENERATES!
             const fixedTimeObj = openJob.createdAt ? new Date(openJob.createdAt) : new Date();
             const fixedTimeStr = fixedTimeObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -290,7 +290,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               assignedTechnician: techName,
               timeIn: fixedTimeStr,
               timeInDateObj: fixedTimeObj.toISOString(),
-              isOpenRaise: true
+              isOpenRaise: true,
+              createdAt: fixedTimeObj.toISOString()
             };
             synthesizedRepairJobs.unshift(missingAssignedJob);
 
@@ -626,6 +627,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const target = repairJobs.find(j => j.id === id || j.jobReference === id || (j.jobReference && id && j.jobReference.startsWith(id.split(' ')[0])));
     const targetRef = target ? target.jobReference : id;
     const baseRef = targetRef.split(' ')[0];
+    const techAssigned = target?.assignedTechnician || currentUser?.fullName || 'Christian Saruna';
 
     // Calculate safe earnings
     let computedRes = computeStrictShiftEarnings(target?.timeInDateObj || target?.timeIn, extraData?.timeOut || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -637,6 +639,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return {
           ...j,
           status,
+          assignedTechnician: techAssigned,
           jobEarnings: earningsVal,
           timeOut: extraData?.timeOut || j.timeOut,
           repairNotes: extraData?.repairNotes || j.repairNotes,
@@ -648,7 +651,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Safe DB payload using verified schema column names ONLY!
     const safePayload: any = {
-      status: status
+      status: status,
+      assigned_technician: techAssigned
     };
     if (extraData?.timeOut) safePayload.time_out = extraData.timeOut;
     if (extraData?.repairNotes) safePayload.repair_notes = extraData.repairNotes;
@@ -672,7 +676,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           problem_details: target?.problemDetails || 'Open Raise Repair',
           priority: target?.priority || 'NORMAL',
           status: status,
-          assigned_technician: target?.assignedTechnician || currentUser?.fullName || 'Technician',
+          assigned_technician: techAssigned,
           time_in: target?.timeIn || '09:00 AM',
           time_out: safePayload.time_out || '05:00 PM',
           repair_notes: safePayload.repair_notes || 'Completed',
