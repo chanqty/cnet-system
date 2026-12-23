@@ -137,8 +137,8 @@ export const computeStrictShiftEarnings = (timeInStr: string | null | undefined,
     totalMinutes++;
   }
 
-  if (totalMinutes === 0) {
-    totalMinutes = 1; // Exactly 1 minute if clocked in/out instantly
+  if (totalMinutes <= 1) {
+    totalMinutes = 1; // Exactly 1 minute
     const hour = start.getHours();
     const minute = start.getMinutes();
     const ratePerMinute = (hour >= 8 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
@@ -618,37 +618,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const targetRef = target ? target.jobReference : id;
     const baseRef = targetRef.split(' ')[0];
 
-    // Calculate safe earnings if missing or 0
+    // Calculate safe earnings
     let computedRes = computeStrictShiftEarnings(target?.timeInDateObj || target?.timeIn, extraData?.timeOut || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
     let earningsVal = extraData?.jobEarnings !== undefined && extraData?.jobEarnings > 0 ? extraData.jobEarnings : computedRes.earnings;
-    let durationMins = extraData?.durationMinutes !== undefined && extraData?.durationMinutes > 0 ? extraData.durationMinutes : computedRes.minutes;
 
     // 1. Optimistic local state update
     setRepairJobs(prev => prev.map(j => {
       if (j.id === id || j.jobReference === targetRef || (j.jobReference && j.jobReference.startsWith(baseRef))) {
-        return { ...j, status, jobEarnings: earningsVal, durationMinutes: durationMins, ...(extraData || {}) };
+        return {
+          ...j,
+          status,
+          jobEarnings: earningsVal,
+          timeOut: extraData?.timeOut || j.timeOut,
+          repairNotes: extraData?.repairNotes || j.repairNotes,
+          ...(extraData || {})
+        };
       }
       return j;
     }));
 
-    // Safe DB payload using verified schema column names ONLY!
-    const safePayload: any = {
-      status: status
+    // 2. Guaranteed DB payload containing ONLY core columns verified to exist in Supabase
+    const corePayload: any = {
+      status: status,
+      time_out: extraData?.timeOut || '05:00 PM',
+      repair_notes: extraData?.repairNotes || 'Completed',
+      job_earnings: earningsVal
     };
-    if (extraData?.timeOut) safePayload.time_out = extraData.timeOut;
-    if (extraData?.repairNotes) safePayload.repair_notes = extraData.repairNotes;
-    if (earningsVal !== undefined) safePayload.job_earnings = earningsVal;
-    if (durationMins !== undefined) safePayload.duration_minutes = durationMins;
 
     try {
-      // 2. Perform robust update on repair_jobs table matching base reference prefix
+      // Perform robust update on repair_jobs table matching base reference prefix
       const { data: updatedData, error: updateErr } = await supabase
         .from('repair_jobs')
-        .update(safePayload)
+        .update(corePayload)
         .ilike('job_reference', `${baseRef}%`)
         .select();
 
-      // 3. If 0 rows were updated in repair_jobs (synthesized job not yet in DB table)
+      // If 0 rows were updated in repair_jobs (synthesized job not yet in DB table)
       if (!updateErr && (!updatedData || updatedData.length === 0)) {
         await supabase.from('repair_jobs').insert([{
           job_reference: targetRef,
@@ -660,14 +665,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           status: status,
           assigned_technician: target?.assignedTechnician || currentUser?.fullName || 'Technician',
           time_in: target?.timeIn || '09:00 AM',
-          time_out: safePayload.time_out || '05:00 PM',
-          repair_notes: safePayload.repair_notes || 'Completed',
-          job_earnings: safePayload.job_earnings || earningsVal || 0,
-          duration_minutes: safePayload.duration_minutes || durationMins || 1
+          time_out: corePayload.time_out,
+          repair_notes: corePayload.repair_notes,
+          job_earnings: earningsVal
         }]);
       }
 
-      // 4. Update open_raise_jobs status to COMPLETED if applicable
+      // Update open_raise_jobs status to COMPLETED if applicable
       if (baseRef.startsWith('OPEN-RAISE')) {
         await supabase
           .from('open_raise_jobs')
@@ -678,7 +682,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.error('Supabase repair_jobs status update error:', e);
     }
 
-    // 5. Refresh master state from DB to sync ALL connected clients
+    // 3. Refresh master state from DB to sync ALL connected clients
     await fetchAllFromSupabase();
   };
 
