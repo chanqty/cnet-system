@@ -159,10 +159,9 @@ drop policy if exists "Allow all operations on expenses" on public.expenses;
 drop policy if exists "Allow all operations on attendance_records" on public.attendance_records;
 drop policy if exists "Allow all operations on audit_logs" on public.audit_logs;
 
--- Create fully permissive public RLS policies for smooth multi-device syncing
-create policy "Allow all operations on employees" on public.employees for all using (true) with check (true);
+-- Employee and Open Raise access is defined by the authenticated role policies
+-- in notifications_push_auth_migration.sql.
 create policy "Allow all operations on repair_jobs" on public.repair_jobs for all using (true) with check (true);
-create policy "Allow all operations on open_raise_jobs" on public.open_raise_jobs for all using (true) with check (true);
 create policy "Allow all operations on participation_transactions" on public.participation_transactions for all using (true) with check (true);
 create policy "Allow all operations on collections" on public.collections for all using (true) with check (true);
 create policy "Allow all operations on remittances" on public.remittances for all using (true) with check (true);
@@ -184,3 +183,17 @@ begin;
     public.attendance_records,
     public.audit_logs;
 commit;
+
+do $$
+begin
+    if to_regclass('public.app_notifications') is not null
+       and not exists (
+         select 1 from pg_publication_tables
+         where pubname = 'supabase_realtime'
+           and schemaname = 'public'
+           and tablename = 'app_notifications'
+       ) then
+      alter publication supabase_realtime add table public.app_notifications;
+    end if;
+end;
+$$;

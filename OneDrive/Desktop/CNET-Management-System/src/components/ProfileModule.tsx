@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
+import { supabase } from '@/lib/supabase';
 import { User, Shield, Briefcase, DollarSign, CheckCircle2, Key, Mail, Sparkles, Building2 } from 'lucide-react';
 
 export const ProfileModule: React.FC = () => {
@@ -12,27 +13,47 @@ export const ProfileModule: React.FC = () => {
   }
 
   const [fullName, setFullName] = useState(currentUser.fullName);
-  const [email, setEmail] = useState(`${currentUser.fullName.toLowerCase().replace(/\s+/g, '')}@cnet.com`);
+  const [email] = useState(currentUser.email || '');
   const [position, setPosition] = useState(currentUser.position);
   const [department, setDepartment] = useState(currentUser.department);
   const [baseSalary, setBaseSalary] = useState(currentUser.baseSalary.toString());
   const [newPassword, setNewPassword] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
   const isAdminOrOwner = currentUser?.role === 'ADMIN' || currentUser?.role === 'OWNER';
 
-  const handleUpdate = (e: React.FormEvent) => {
+  const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updated = {
-      ...currentUser,
-      fullName,
-      position,
-      department,
-      baseSalary: Number(baseSalary)
-    };
-    setCurrentUser(updated);
-    setSuccessMsg('Account profile, email & credentials updated successfully!');
-    setTimeout(() => setSuccessMsg(''), 4000);
+    setIsSaving(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      if (newPassword) {
+        const { error: passwordError } = await supabase.auth.updateUser({ password: newPassword });
+        if (passwordError) throw passwordError;
+      }
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Your secure session expired. Please sign in again.');
+      const response = await fetch('/api/profile', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({ fullName })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to save profile changes.');
+      setCurrentUser({ ...currentUser, fullName: result.fullName });
+      setNewPassword('');
+      setSuccessMsg(newPassword ? 'Profile and password updated successfully.' : 'Profile updated successfully.');
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Unable to save profile changes.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -69,6 +90,7 @@ export const ProfileModule: React.FC = () => {
           <span>{successMsg}</span>
         </div>
       )}
+      {errorMsg && <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">{errorMsg}</div>}
 
       {/* Profile Form Card */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8 sm:p-10 w-full space-y-8">
@@ -97,9 +119,9 @@ export const ProfileModule: React.FC = () => {
                   <input
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    readOnly
                     required
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-11 pr-4 py-3 text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-mono"
+                    className="w-full bg-slate-100 border border-slate-200 rounded-xl pl-11 pr-4 py-3 text-sm font-semibold text-slate-600 focus:outline-none transition-all font-mono"
                   />
                 </div>
               </div>
@@ -111,9 +133,9 @@ export const ProfileModule: React.FC = () => {
                   <input
                     type="text"
                     value={position}
-                    onChange={(e) => setPosition(e.target.value)}
+                    readOnly
                     required
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-11 pr-4 py-3 text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition-all"
+                    className="w-full bg-slate-100 border border-slate-200 rounded-xl pl-11 pr-4 py-3 text-sm font-semibold text-slate-600 focus:outline-none transition-all"
                   />
                 </div>
               </div>
@@ -125,9 +147,9 @@ export const ProfileModule: React.FC = () => {
                   <input
                     type="text"
                     value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
+                    readOnly
                     required
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-11 pr-4 py-3 text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition-all"
+                    className="w-full bg-slate-100 border border-slate-200 rounded-xl pl-11 pr-4 py-3 text-sm font-semibold text-slate-600 focus:outline-none transition-all"
                   />
                 </div>
               </div>
@@ -139,9 +161,9 @@ export const ProfileModule: React.FC = () => {
                   <input
                     type="number"
                     value={baseSalary}
-                    onChange={(e) => setBaseSalary(e.target.value)}
+                    readOnly
                     required
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-11 pr-4 py-3 text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-mono"
+                    className="w-full bg-slate-100 border border-slate-200 rounded-xl pl-11 pr-4 py-3 text-sm font-semibold text-slate-600 focus:outline-none transition-all font-mono"
                   />
                 </div>
               </div>
@@ -151,13 +173,14 @@ export const ProfileModule: React.FC = () => {
           <div>
             <h3 className="text-lg font-extrabold text-slate-900 border-b border-slate-100 pb-3 mb-6">Security & Password Credentials</h3>
             <div className="max-w-md">
-              <label className="block text-xs font-extrabold text-slate-600 uppercase tracking-wider mb-2">Update Password (e.g. @Cnet2024)</label>
+              <label className="block text-xs font-extrabold text-slate-600 uppercase tracking-wider mb-2">Change Password (minimum 8 characters)</label>
               <div className="relative">
                 <Key className="absolute left-4 top-3.5 w-4 h-4 text-slate-400" />
                 <input
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
+                  minLength={8}
                   placeholder="Enter new password (optional)"
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-11 pr-4 py-3 text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition-all"
                 />
@@ -168,10 +191,11 @@ export const ProfileModule: React.FC = () => {
           <div className="flex justify-end items-center pt-6 border-t border-slate-100">
             <button
               type="submit"
+              disabled={isSaving}
               style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
-              className="px-8 py-3.5 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/30 hover:bg-blue-700 transition-all cursor-pointer"
+              className="px-8 py-3.5 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/30 hover:bg-blue-700 transition-all disabled:opacity-60 cursor-pointer"
             >
-              Save Profile & Account Changes
+              {isSaving ? 'Saving…' : 'Save Profile & Account Changes'}
             </button>
           </div>
         </form>

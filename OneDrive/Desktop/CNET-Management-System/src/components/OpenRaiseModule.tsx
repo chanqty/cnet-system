@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { Trophy, Award, Zap, CheckCircle2, ShieldCheck, Plus, HandMetal, AlertCircle, Sparkles, Trash2, Wifi, Activity, Users, History, Phone } from 'lucide-react';
 
@@ -13,6 +13,9 @@ export const OpenRaiseModule: React.FC = () => {
   const [problem, setProblem] = useState('');
   const [maxSlots, setMaxSlots] = useState('4');
   const [toastMsg, setToastMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [isPublishing, setIsPublishing] = useState(false);
+  const pendingJobReference = useRef<string | null>(null);
 
   const [incentiveBonuses, setIncentiveBonuses] = useState<{ [techName: string]: { amount: number; note: string } }>({});
   const [awardModalTech, setAwardModalTech] = useState<any>(null);
@@ -45,26 +48,39 @@ export const OpenRaiseModule: React.FC = () => {
 
   const handlePublishSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIsPublishing(true);
+    setErrorMsg('');
     const newJob = {
       id: `or-${Date.now()}`,
-      jobReference: `OPEN-RAISE-${Math.floor(100 + Math.random() * 900)}`,
+      jobReference: pendingJobReference.current || `OPEN-RAISE-${Math.floor(100 + Math.random() * 900)}`,
       clientName,
       clientPhone: clientPhone.trim() || '+639123456789',
       address,
       problemDetails: problem,
-      priority: 'PRIORITY',
+      priority: 'HIGH',
       status: 'AVAILABLE',
       maxSlots: Number(maxSlots) || 1,
       claims: []
     };
-    await publishOpenRaiseJob(newJob);
-    setShowPublishModal(false);
-    setClientName('');
-    setClientPhone('');
-    setAddress('');
-    setProblem('');
-    setMaxSlots('4');
-    showToast(`Open Raise job successfully published with client mobile number & max ${maxSlots} slots!`);
+    pendingJobReference.current = newJob.jobReference;
+    try {
+      const result = await publishOpenRaiseJob(newJob);
+      pendingJobReference.current = null;
+      setShowPublishModal(false);
+      setClientName('');
+      setClientPhone('');
+      setAddress('');
+      setProblem('');
+      setMaxSlots('4');
+      showToast(result.warning
+        ? `Job saved. ${result.warning}`
+        : `Job saved. Push service accepted ${result.pushAccepted} request(s); ${result.pushFailed || 0} failed for ${result.eligibleTechnicians || 0} eligible technician(s).`);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('already exists')) pendingJobReference.current = null;
+      setErrorMsg(error instanceof Error ? error.message : 'Unable to publish the Open Raise job.');
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
   const handleAwardBonus = (e: React.FormEvent) => {
@@ -104,6 +120,12 @@ export const OpenRaiseModule: React.FC = () => {
   const availableOpenRaise = openRaiseJobs.filter(j => j.status === 'AVAILABLE');
   const claimedOrHistoryJobs = openRaiseJobs.filter(j => (j.claims && j.claims.length > 0) || j.status === 'FULLY_CLAIMED');
 
+  useEffect(() => {
+    const jobId = new URLSearchParams(window.location.search).get('openRaiseJob');
+    if (!jobId) return;
+    document.getElementById(`open-raise-job-${jobId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [openRaiseJobs]);
+
   return (
     <div className="space-y-8 w-full pb-12">
       {toastMsg && (
@@ -112,6 +134,7 @@ export const OpenRaiseModule: React.FC = () => {
           <span>{toastMsg}</span>
         </div>
       )}
+      {errorMsg && <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">{errorMsg}</div>}
 
       {/* Fiber-Optic Themed Header Banner */}
       <div className="bg-gradient-to-r from-blue-900 via-indigo-950 to-slate-900 text-white p-8 rounded-3xl shadow-xl border border-blue-900/50 flex flex-col sm:flex-row items-center justify-between gap-6 relative overflow-hidden">
@@ -165,7 +188,7 @@ export const OpenRaiseModule: React.FC = () => {
               const mySlotIndex = currentClaims.indexOf(currentUser?.fullName || '');
 
               return (
-                <div key={job.id} className="bg-slate-50 border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4 hover:border-blue-400 transition-all relative group">
+                <div id={`open-raise-job-${job.id}`} key={job.id} className="bg-slate-50 border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4 hover:border-blue-400 transition-all relative group scroll-mt-24">
                   <div className="flex items-center justify-between">
                     <span className="font-mono font-extrabold text-blue-600 bg-blue-50 px-3 py-1 rounded-lg text-xs border border-blue-100">
                       {job.jobReference}
@@ -492,10 +515,11 @@ export const OpenRaiseModule: React.FC = () => {
                 </button>
                 <button
                   type="submit"
+                  disabled={isPublishing}
                   style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
-                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all cursor-pointer"
+                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all disabled:opacity-60 cursor-pointer"
                 >
-                  Publish Job
+                  {isPublishing ? 'Saving job…' : 'Publish Job'}
                 </button>
               </div>
             </form>

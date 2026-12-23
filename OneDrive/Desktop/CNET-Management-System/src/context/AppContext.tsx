@@ -12,6 +12,8 @@ export interface Employee {
   department: string;
   role: UserRole;
   baseSalary: number;
+  authUserId?: string;
+  email?: string;
 }
 
 export interface AttendanceRecord {
@@ -22,6 +24,14 @@ export interface AttendanceRecord {
   timeOut?: string;
   status: string;
   lateMinutes: number;
+}
+
+export interface OpenRaisePublishResult {
+  saved: boolean;
+  eligibleTechnicians?: number;
+  pushAccepted: number;
+  pushFailed?: number;
+  warning?: string;
 }
 
 interface AppContextType {
@@ -40,13 +50,17 @@ interface AppContextType {
   expenses: any[];
   attendanceRecords: AttendanceRecord[];
   auditLogs: any[];
+  notifications: any[];
+  notificationError: string | null;
+  unreadNotificationCount: number;
+  markNotificationRead: (notificationId: string) => Promise<void>;
   dbConnected: boolean;
   addCollection: (collection: any) => Promise<void>;
   addRepairJob: (job: any) => Promise<void>;
   deleteRepairJob: (id: string, ref: string) => Promise<void>;
   updateJobStatus: (id: string, status: string, extraData?: any) => Promise<void>;
   grabOpenRaiseJob: (jobId: string) => Promise<void>;
-  publishOpenRaiseJob: (job: any) => Promise<void>;
+  publishOpenRaiseJob: (job: any) => Promise<OpenRaisePublishResult>;
   deleteOpenRaiseJob: (jobId: string) => Promise<void>;
   updateIncentiveConfig: (newConfig: { rank: number; bonus: number }[]) => void;
   addRemittance: (remittance: any) => Promise<void>;
@@ -154,15 +168,7 @@ export const computeStrictShiftEarnings = (timeInStr: string | null | undefined,
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentUser, setCurrentUserState] = useState<Employee | null>(() => {
-    if (typeof window !== 'undefined') {
-      const savedUser = localStorage.getItem('cnet_logged_user');
-      if (savedUser) {
-        try { return JSON.parse(savedUser); } catch (e) {}
-      }
-    }
-    return null;
-  });
+  const [currentUser, setCurrentUserState] = useState<Employee | null>(null);
 
   const [isMounted, setIsMounted] = useState(false);
   const [activeModule, setActiveModule] = useState<string>('dashboard');
@@ -178,17 +184,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [expenses, setExpenses] = useState<any[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
+  const unreadNotificationCount = notifications.filter((notification) => !notification.is_read).length;
 
   const setCurrentUser = (user: Employee | null) => {
     setCurrentUserState(user);
-    if (typeof window !== 'undefined') {
-      if (user) {
-        localStorage.setItem('cnet_logged_user', JSON.stringify(user));
-      } else {
-        localStorage.removeItem('cnet_logged_user');
-      }
-    }
   };
+
+  const fetchNotifications = useCallback(async (userId: string) => {
+    const { data, error } = await supabase
+      .from('app_notifications')
+      .select('id, title, message, data, is_read, created_at, read_at')
+      .eq('recipient_user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error) {
+      setNotificationError(error.message);
+      return;
+    }
+    setNotificationError(null);
+    setNotifications(data || []);
+  }, []);
+
+  const markNotificationRead = useCallback(async (notificationId: string) => {
+    if (!currentUser?.authUserId) return;
+    const { error } = await supabase
+      .from('app_notifications')
+      .update({ is_read: true, read_at: new Date().toISOString() })
+      .eq('id', notificationId)
+      .eq('recipient_user_id', currentUser.authUserId);
+    if (error) {
+      setNotificationError(error.message);
+      return;
+    }
+    await fetchNotifications(currentUser.authUserId);
+  }, [currentUser?.authUserId, fetchNotifications]);
 
   // Master Universal Supabase Sync - Single Source of Truth
   const fetchAllFromSupabase = useCallback(async () => {
@@ -202,7 +233,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           position: e.position,
           department: e.department,
           role: e.role,
-          baseSalary: Number(e.base_salary || e.baseSalary || 0)
+          baseSalary: Number(e.base_salary || e.baseSalary || 0),
+          authUserId: e.auth_user_id || undefined,
+          email: e.email || undefined
         })));
         setDbConnected(true);
       }
@@ -392,13 +425,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const restoreUser = async (authUserId: string) => {
+      const { data, error } = await supabase
+        .from('employees')
+        .select('id, full_name, position, department, role, base_salary, auth_user_id, email')
+        .eq('auth_user_id', authUserId)
+        .maybeSingle();
+      if (!active) return;
+      if (error || !data) {
+        setCurrentUserState(null);
+        return;
+      }
+      setCurrentUserState({
+        id: String(data.id),
+        fullName: data.full_name,
+        position: data.position,
+        department: data.department,
+        role: data.role as UserRole,
+        baseSalary: Number(data.base_salary || 0),
+        authUserId: data.auth_user_id,
+        email: data.email || undefined
+      });
+    };
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) console.error('Unable to restore the Supabase session:', error.message);
+      if (data.session?.user) void restoreUser(data.session.user.id);
+      else if (active) setCurrentUserState(null);
+      if (active) setIsMounted(true);
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        setCurrentUserState(null);
+        setNotifications([]);
+        return;
+      }
+      window.setTimeout(() => void restoreUser(session.user.id), 0);
+    });
+
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
   // Set up Realtime WebSockets & fast 1.5s Polling loop
   useEffect(() => {
-    setIsMounted(true);
     if (typeof window !== 'undefined') {
-      const savedUser = localStorage.getItem('cnet_logged_user');
-      if (savedUser) { try { setCurrentUserState(JSON.parse(savedUser)); } catch (e) {} }
-
       fetchAllFromSupabase();
 
       // Fast polling (1.5 seconds) for instant PWA / desktop state parity
@@ -457,27 +533,72 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.setItem('cnet_remittances', JSON.stringify(remittances));
       localStorage.setItem('cnet_expenses', JSON.stringify(expenses));
       localStorage.setItem('cnet_attendance_records', JSON.stringify(attendanceRecords));
-      if (currentUser) {
-        localStorage.setItem('cnet_logged_user', JSON.stringify(currentUser));
-      }
     }
   }, [employees, openRaiseJobs, participationTransactions, incentiveConfig, repairJobs, collections, remittances, expenses, attendanceRecords, currentUser, isMounted]);
 
-  const publishOpenRaiseJob = async (job: any) => {
-    try {
-      await supabase.from('open_raise_jobs').insert([{
-        job_reference: job.jobReference,
-        client_name: job.clientName,
-        client_phone: job.clientPhone,
+  useEffect(() => {
+    const userId = currentUser?.authUserId;
+    if (!userId) {
+      setNotifications([]);
+      setNotificationError(null);
+      return;
+    }
+
+    void fetchNotifications(userId);
+    const refreshOnResume = () => {
+      if (navigator.onLine && document.visibilityState === 'visible') void fetchNotifications(userId);
+    };
+    window.addEventListener('online', refreshOnResume);
+    document.addEventListener('visibilitychange', refreshOnResume);
+    const channel = supabase
+      .channel(`notifications-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'app_notifications', filter: `recipient_user_id=eq.${userId}` },
+        () => void fetchNotifications(userId)
+      )
+      .subscribe();
+
+    return () => {
+      window.removeEventListener('online', refreshOnResume);
+      document.removeEventListener('visibilitychange', refreshOnResume);
+      void supabase.removeChannel(channel);
+    };
+  }, [currentUser?.authUserId, fetchNotifications]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined') return;
+    const appBadge = navigator as Navigator & {
+      setAppBadge?: (count?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (unreadNotificationCount > 0) void appBadge.setAppBadge?.(unreadNotificationCount);
+    else void appBadge.clearAppBadge?.();
+  }, [unreadNotificationCount]);
+
+  const publishOpenRaiseJob = async (job: any): Promise<OpenRaisePublishResult> => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new Error('Your secure session expired. Please sign in again.');
+    const response = await fetch('/api/open-raise', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`
+      },
+      body: JSON.stringify({
+        jobReference: job.jobReference,
+        clientName: job.clientName,
+        clientPhone: job.clientPhone,
         address: job.address,
-        problem_details: job.problemDetails,
+        problemDetails: job.problemDetails,
         priority: job.priority,
-        status: job.status,
-        max_slots: job.maxSlots,
-        claims: job.claims || []
-      }]);
-    } catch (e) {}
+        maxSlots: job.maxSlots
+      })
+    });
+    const result: OpenRaisePublishResult & { error?: string } = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Unable to publish the Open Raise job.');
     await fetchAllFromSupabase();
+    return result;
   };
 
   const deleteOpenRaiseJob = async (jobId: string) => {
@@ -758,7 +879,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logout = () => {
+    void supabase.auth.signOut();
     setCurrentUser(null);
+    setNotifications([]);
     setActiveModule('dashboard');
   };
 
@@ -771,6 +894,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       activeModule, setActiveModule,
       employees, repairJobs, openRaiseJobs, participationTransactions, incentiveConfig,
       collections, remittances, expenses, attendanceRecords, auditLogs, dbConnected,
+      notifications, notificationError,
+      unreadNotificationCount,
+      markNotificationRead,
       addCollection, addRepairJob, deleteRepairJob, updateJobStatus, grabOpenRaiseJob, publishOpenRaiseJob, deleteOpenRaiseJob, updateIncentiveConfig,
       addRemittance, addExpense, addEmployee, deleteEmployee, saveAttendanceRecord, resetAllSystemData, logout, fetchAllFromSupabase
     }}>

@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useApp, Employee } from '@/context/AppContext';
+import { useApp } from '@/context/AppContext';
+import { supabase } from '@/lib/supabase';
 import { Lock, ShieldCheck, Mail, AlertCircle, LogIn } from 'lucide-react';
 
 export const LoginScreen: React.FC = () => {
-  const { employees, setCurrentUser, addEmployee } = useApp();
+  const { setCurrentUser } = useApp();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -17,33 +18,42 @@ export const LoginScreen: React.FC = () => {
     setAuthError('');
     setIsLoading(true);
 
-    const cleanEmail = email.toLowerCase().trim();
-
-    setTimeout(() => {
-      let found: Employee | undefined = undefined;
-
-      if (cleanEmail === 'sarah@cnet.com' || cleanEmail.includes('sarah') || cleanEmail.includes('admin')) {
-        found = employees.find(e => e.role === 'ADMIN') || employees[0];
-      } else if (cleanEmail === 'ben@cnet.com' || cleanEmail.includes('ben') || cleanEmail.includes('owner')) {
-        found = employees.find(e => e.role === 'OWNER') || employees[1];
-      } else {
-        found = employees.find(emp => {
-          const empEmail = `${emp.fullName.toLowerCase().replace(/\s+/g, '')}@cnet.com`;
-          return empEmail === cleanEmail || cleanEmail.includes(emp.fullName.toLowerCase().replace(/\s+/g, ''));
-        });
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password
+      });
+      if (error || !data.user) {
+        setAuthError(error?.message || 'Unable to sign in. Check your email and password.');
+        return;
       }
 
-      if (found) {
-        if (password.length >= 4) {
-          setCurrentUser(found);
-        } else {
-          setAuthError('Incorrect password. Please try again.');
-        }
-      } else {
-        setAuthError('Account not found. New accounts must be created by Admin (Sarah) or Owner (Ben).');
+      const { data: employee, error: employeeError } = await supabase
+        .from('employees')
+        .select('id, full_name, position, department, role, base_salary, auth_user_id, email')
+        .eq('auth_user_id', data.user.id)
+        .maybeSingle();
+      if (employeeError || !employee) {
+        await supabase.auth.signOut();
+        setAuthError('Your sign-in is valid, but no employee profile is linked yet. Ask an administrator to link your account.');
+        return;
       }
+
+      setCurrentUser({
+        id: String(employee.id),
+        fullName: employee.full_name,
+        position: employee.position,
+        department: employee.department,
+        role: employee.role,
+        baseSalary: Number(employee.base_salary || 0),
+        authUserId: employee.auth_user_id,
+        email: employee.email || data.user.email || undefined
+      });
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Unable to sign in. Try again when your connection is stable.');
+    } finally {
       setIsLoading(false);
-    }, 400);
+    }
   };
 
   return (

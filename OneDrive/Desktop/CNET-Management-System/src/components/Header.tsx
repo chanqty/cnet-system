@@ -1,11 +1,23 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { Menu, LogOut, Search, Bell, Shield, Radio, CheckCircle2 } from 'lucide-react';
+import { Menu, LogOut, Search, Bell, Wifi, WifiOff } from 'lucide-react';
 
 export const Header: React.FC<{ setMobileOpen: (open: boolean) => void }> = ({ setMobileOpen }) => {
-  const { currentUser, logout, dbConnected } = useApp();
+  const { currentUser, logout, dbConnected, activeModule, setActiveModule, unreadNotificationCount } = useApp();
+  const [online, setOnline] = useState(true);
+
+  useEffect(() => {
+    setOnline(navigator.onLine);
+    const updateConnection = () => setOnline(navigator.onLine);
+    window.addEventListener('online', updateConnection);
+    window.addEventListener('offline', updateConnection);
+    return () => {
+      window.removeEventListener('online', updateConnection);
+      window.removeEventListener('offline', updateConnection);
+    };
+  }, []);
 
   return (
     <header className="bg-white border-b border-slate-200 h-16 flex items-center justify-between px-4 sm:px-8 shadow-xs sticky top-0 z-30">
@@ -29,14 +41,14 @@ export const Header: React.FC<{ setMobileOpen: (open: boolean) => void }> = ({ s
 
       <div className="flex items-center gap-4">
         {/* Realtime Database Sync Badge */}
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1 bg-emerald-50 border border-emerald-200 rounded-full text-[11px] font-bold text-emerald-800">
-          <span className="w-2 h-2 bg-emerald-500 rounded-full animate-ping"></span>
-          <span>{dbConnected ? 'Database Synced' : 'Syncing...'}</span>
+        <div className={`hidden sm:flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold ${online && dbConnected ? 'bg-emerald-50 border border-emerald-200 text-emerald-800' : 'bg-amber-50 border border-amber-200 text-amber-800'}`}>
+          {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+          <span>{!online ? 'Offline' : dbConnected ? 'Database connected' : 'Database unavailable'}</span>
         </div>
 
-        <button className="p-2 text-slate-400 hover:text-slate-600 relative rounded-xl hover:bg-slate-50 transition-colors">
+        <button onClick={() => setActiveModule('notifications')} aria-label="Open notifications" aria-current={activeModule === 'notifications' ? 'page' : undefined} className="p-2 text-slate-500 hover:text-blue-700 relative rounded-xl hover:bg-slate-50 transition-colors">
           <Bell className="w-5 h-5" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full"></span>
+          {unreadNotificationCount > 0 && <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-4 text-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}
         </button>
 
         <div className="flex items-center gap-3 pl-3 border-l border-slate-200">

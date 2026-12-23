@@ -6,11 +6,12 @@ import { supabase } from '@/lib/supabase';
 import { Users, UserPlus, Shield, Briefcase, DollarSign, Mail, Lock, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
 
 export const EmployeesModule: React.FC = () => {
-  const { employees, repairJobs, addEmployee, deleteEmployee, currentUser } = useApp();
+  const { employees, repairJobs, deleteEmployee, currentUser, fetchAllFromSupabase } = useApp();
   const [showModal, setShowModal] = useState(false);
+  const [linkEmployeeId, setLinkEmployeeId] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('cnet123');
+  const [password, setPassword] = useState('');
   const [position, setPosition] = useState('Technician');
   const [department, setDepartment] = useState('Field');
   const [role, setRole] = useState<UserRole>('TECHNICIAN');
@@ -18,8 +19,11 @@ export const EmployeesModule: React.FC = () => {
 
   const [toastMessage, setToastMessage] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isAdminOrOwner = currentUser?.role === 'ADMIN' || currentUser?.role === 'OWNER';
+  const unlinkedEmployees = employees.filter((employee) => !employee.authUserId);
+  const employeeToLink = unlinkedEmployees.find((employee) => employee.id === linkEmployeeId);
 
   const handleDeleteStaff = (id: string, name: string, role: string) => {
     if (!isAdminOrOwner) {
@@ -44,44 +48,49 @@ export const EmployeesModule: React.FC = () => {
       return;
     }
 
-    const newEmp = {
-      id: Date.now().toString(),
-      fullName: fullName.trim(),
-      position,
-      department,
-      role,
-      baseSalary: Number(baseSalary)
-    };
-
-    if (email) {
-      try {
-        await supabase.auth.signUp({
+    setIsSubmitting(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Your secure session expired. Please sign in again.');
+      const response = await fetch('/api/employees', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({
+          employeeId: linkEmployeeId || undefined,
+          fullName: employeeToLink ? undefined : fullName.trim(),
           email: email.trim(),
-          password: password,
-          options: {
-            data: {
-              full_name: newEmp.fullName,
-              role: newEmp.role
-            }
-          }
-        });
-      } catch (err) {
-        console.log('Supabase Auth auto-create notice');
-      }
+          password,
+          position: employeeToLink ? undefined : position,
+          department: employeeToLink ? undefined : department,
+          role: employeeToLink ? undefined : role,
+          baseSalary: employeeToLink ? undefined : Number(baseSalary)
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to create the account.');
+
+      await fetchAllFromSupabase();
+      setShowModal(false);
+      setToastMessage(employeeToLink
+        ? `Sign-in account linked to ${employeeToLink.fullName} (${employeeToLink.role}).`
+        : `Authenticated account for ${fullName.trim()} (${role}) created successfully.`);
+      setTimeout(() => setToastMessage(''), 5000);
+      setLinkEmployeeId('');
+      setFullName('');
+      setEmail('');
+      setPassword('');
+      setPosition('Technician');
+      setDepartment('Field');
+      setRole('TECHNICIAN');
+      setBaseSalary('15000');
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Unable to create the account. Check your connection and try again.');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    addEmployee(newEmp);
-    setShowModal(false);
-    setToastMessage(`Account for ${newEmp.fullName} (${role}) successfully created with email ${email || 'N/A'}!`);
-    setTimeout(() => setToastMessage(''), 5000);
-
-    setFullName('');
-    setEmail('');
-    setPassword('cnet123');
-    setPosition('Technician');
-    setDepartment('Field');
-    setRole('TECHNICIAN');
-    setBaseSalary('15000');
   };
 
   const getTechnicianEarnings = (techName: string) => {
@@ -214,21 +223,102 @@ export const EmployeesModule: React.FC = () => {
       {showModal && isAdminOrOwner && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fadeIn">
           <div className="bg-white rounded-3xl max-w-lg w-full p-8 shadow-2xl border border-slate-100">
-            <h3 className="text-xl font-extrabold text-slate-900 mb-1">Create Staff / HR Account</h3>
-            <p className="text-xs text-slate-500 mb-6">Manually register designated email and password credentials for new personnel.</p>
+            <h3 className="text-xl font-extrabold text-slate-900 mb-1">Create or Link an Employee Account</h3>
+            <p className="text-xs text-slate-500 mb-6">Link an existing employee without creating a duplicate, or add a new employee. Use a unique email and a password of at least 8 characters.</p>
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Full Name</label>
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  required
-                  placeholder="e.g. Jenevieve Cayetona"
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Employee Record</label>
+                <select
+                  value={linkEmployeeId}
+                  onChange={(e) => setLinkEmployeeId(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500"
-                />
+                >
+                  <option value="">Create a new employee record</option>
+                  {unlinkedEmployees.map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      Link existing: {employee.fullName} ({employee.role})
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              {employeeToLink ? (
+                <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm">
+                  <p className="font-bold text-slate-800">{employeeToLink.fullName}</p>
+                  <p className="mt-1 text-slate-600">{employeeToLink.position} · {employeeToLink.department} · {employeeToLink.role}</p>
+                  <p className="mt-1 text-xs text-slate-500">The existing role, salary, and employee record will be preserved.</p>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Full Name</label>
+                    <input
+                      type="text"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      required
+                      placeholder="e.g. Jenevieve Cayetona"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Position</label>
+                      <input
+                        type="text"
+                        value={position}
+                        onChange={(e) => setPosition(e.target.value)}
+                        required
+                        placeholder="e.g. HR, Office Staff"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Department</label>
+                      <input
+                        type="text"
+                        value={department}
+                        onChange={(e) => setDepartment(e.target.value)}
+                        required
+                        placeholder="e.g. HR, Operations"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">System Role Access</label>
+                      <select
+                        value={role}
+                        onChange={(e) => setRole(e.target.value as UserRole)}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500"
+                      >
+                        <option value="HR">HR Personnel</option>
+                        <option value="OFFICE_STAFF">Office Staff</option>
+                        <option value="TECHNICIAN">Technician / Installer</option>
+                        <option value="ADMIN">Admin</option>
+                        <option value="OWNER">Owner</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Base Salary (₱)</label>
+                      <input
+                        type="number"
+                        value={baseSalary}
+                        onChange={(e) => setBaseSalary(e.target.value)}
+                        required
+                        placeholder="18000"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500 font-mono"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -251,69 +341,15 @@ export const EmployeesModule: React.FC = () => {
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
                     <input
-                      type="text"
+                      type="password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      minLength={8}
                       required
-                      placeholder="cnet123"
+                      placeholder="Set initial password"
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500 font-mono"
                     />
                   </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Position</label>
-                  <input
-                    type="text"
-                    value={position}
-                    onChange={(e) => setPosition(e.target.value)}
-                    required
-                    placeholder="e.g. HR, Office Staff"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Department</label>
-                  <input
-                    type="text"
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    required
-                    placeholder="e.g. HR, Operations"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">System Role Access</label>
-                  <select
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as UserRole)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500"
-                  >
-                    <option value="HR">HR Personnel</option>
-                    <option value="OFFICE_STAFF">Office Staff</option>
-                    <option value="TECHNICIAN">Technician / Installer</option>
-                    <option value="ADMIN">Admin</option>
-                    <option value="OWNER">Owner</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Base Salary (₱)</label>
-                  <input
-                    type="number"
-                    value={baseSalary}
-                    onChange={(e) => setBaseSalary(e.target.value)}
-                    required
-                    placeholder="18000"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-blue-500 font-mono"
-                  />
                 </div>
               </div>
 
@@ -327,10 +363,13 @@ export const EmployeesModule: React.FC = () => {
                 </button>
                 <button
                   type="submit"
+                  disabled={isSubmitting}
                   style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
-                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all"
+                  className="px-6 py-3 rounded-xl text-sm font-extrabold shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all disabled:opacity-60"
                 >
-                  Create Staff Account
+                  {isSubmitting
+                    ? (employeeToLink ? 'Linking Account…' : 'Creating Account…')
+                    : (employeeToLink ? 'Create and Link Sign-In Account' : 'Create Authenticated Employee Account')}
                 </button>
               </div>
             </form>

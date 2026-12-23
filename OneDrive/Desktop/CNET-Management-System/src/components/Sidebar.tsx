@@ -4,7 +4,7 @@ import React from 'react';
 import { useApp } from '@/context/AppContext';
 import {
   LayoutDashboard, Wrench, Calendar, DollarSign, Users,
-  FileText, ShieldCheck, CreditCard, Receipt, BarChart3, UserCheck, Lock, LogOut, Settings, ClipboardList, Zap, X
+  FileText, ShieldCheck, CreditCard, Receipt, BarChart3, UserCheck, Lock, LogOut, Settings, ClipboardList, Zap, X, Bell, BellRing, Activity
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -26,6 +26,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
       case 'OWNER':
         return [
           { id: 'dashboard', label: 'Management Dashboard', icon: LayoutDashboard },
+          { id: 'notifications', label: 'Notifications', icon: Bell },
+          { id: 'push-monitoring', label: 'Push Monitoring', icon: Activity },
+          { id: 'push-settings', label: 'Push Device Settings', icon: BellRing },
           { id: 'profile', label: 'Profile & Settings', icon: Settings },
           { id: 'open-raise', label: 'Open Raise & Points', icon: Zap },
           { id: 'repair-logs', label: 'Field Repair Logs', icon: ClipboardList },
@@ -43,6 +46,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
       case 'HR':
         return [
           { id: 'dashboard', label: 'HR Dashboard', icon: LayoutDashboard },
+          { id: 'notifications', label: 'Notifications', icon: Bell },
+          { id: 'push-settings', label: 'Push Device Settings', icon: BellRing },
           { id: 'profile', label: 'Profile Settings', icon: Settings },
           { id: 'open-raise', label: 'Open Raise & Points', icon: Zap },
           { id: 'repair-logs', label: 'Field Repair Logs', icon: ClipboardList },
@@ -57,6 +62,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
       case 'OFFICE_STAFF':
         return [
           { id: 'dashboard', label: 'Staff Dashboard', icon: LayoutDashboard },
+          { id: 'notifications', label: 'Notifications', icon: Bell },
+          { id: 'push-settings', label: 'Push Device Settings', icon: BellRing },
           { id: 'profile', label: 'Profile Settings', icon: Settings },
           { id: 'open-raise', label: 'Open Raise & Points', icon: Zap },
           { id: 'repair-logs', label: 'Field Repair Logs', icon: ClipboardList },
@@ -69,6 +76,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
       case 'TECHNICIAN':
         return [
           { id: 'dashboard', label: 'Technician Portal', icon: LayoutDashboard },
+          { id: 'notifications', label: 'Notifications', icon: Bell },
+          { id: 'push-settings', label: 'Job Alert Settings', icon: BellRing },
           { id: 'open-raise', label: 'Open Raise Pool', icon: Zap },
           { id: 'jobs', label: 'My Repair Line-up', icon: Wrench },
           { id: 'timer', label: 'Time In / Time Out', icon: Calendar },
