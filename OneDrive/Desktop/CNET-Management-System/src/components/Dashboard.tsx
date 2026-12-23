@@ -64,48 +64,96 @@ export const Dashboard: React.FC = () => {
 
   return (
     <div className="space-y-8 w-full pb-12">
-      {/* Digital Network & Fiber Cable Futuristic Theme Banner */}
-      <div className="bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-950 text-white p-8 sm:p-10 rounded-3xl shadow-2xl border border-blue-500/30 flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
-        <div className="absolute right-0 top-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
-        <div className="absolute left-1/3 bottom-0 w-64 h-64 bg-blue-600/10 rounded-full blur-2xl pointer-events-none"></div>
+      {isTechnician ? (
+        <section className="relative isolate overflow-hidden rounded-[2rem] border border-slate-200 bg-[#f5f2e9] shadow-sm">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-40 [background-image:linear-gradient(rgba(15,23,42,.045)_1px,transparent_1px),linear-gradient(90deg,rgba(15,23,42,.045)_1px,transparent_1px)] [background-size:28px_28px]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-32 h-80 w-80 rounded-full border border-orange-300/50" />
+          <div className="relative grid gap-8 p-6 sm:p-9 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.72fr)] lg:items-center lg:gap-12 lg:p-12">
+            <div className="max-w-2xl">
+              <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-slate-300/80 bg-white/70 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-600">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                Technician workspace
+              </div>
+              <h2 className="max-w-xl text-4xl font-black leading-[1.04] tracking-[-0.045em] text-slate-950 sm:text-5xl">
+                Your field desk,
+                <span className="block text-orange-600">ready when you are.</span>
+              </h2>
+              <p className="mt-5 max-w-lg text-sm leading-6 text-slate-600 sm:text-base">
+                Welcome back, <span className="font-bold text-slate-900">{currentUser?.fullName}</span>. Pick up a repair, update its status, or record your time—all from one place.
+              </p>
+              <div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 border-t border-slate-300/80 pt-5 text-xs font-semibold text-slate-600">
+                <span><strong className="mr-1.5 text-slate-950">{myJobs.length}</strong>assigned {myJobs.length === 1 ? 'job' : 'jobs'}</span>
+                <span><strong className="mr-1.5 text-slate-950">{myCompletedJobs}</strong>completed</span>
+                <span><strong className="mr-1.5 text-slate-950">{myJobs.filter((job) => ['ASSIGNED', 'IN_PROGRESS', 'TIMED_IN'].includes(job.status)).length}</strong>in progress</span>
+              </div>
+            </div>
 
-        <div className="space-y-3 relative z-10">
-          <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 rounded-full text-xs font-bold tracking-wide">
-            <Radio className="w-4 h-4 text-cyan-400 animate-pulse" /> GPON Fiber Core: Online (-18.4 dBm Optical Power • 1.2ms Latency)
+            <div className="relative rounded-3xl border border-slate-800 bg-slate-950 p-4 text-white shadow-xl shadow-slate-900/15 sm:p-5">
+              <div className="mb-4 flex items-center justify-between px-1">
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Quick access</p>
+                <Activity className="h-4 w-4 text-orange-400" aria-hidden="true" />
+              </div>
+              <div className="grid grid-cols-[minmax(0,1fr)_84px] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_112px] sm:gap-3">
+                <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule('jobs')}
+                    className="group flex w-full items-center gap-3 rounded-2xl bg-orange-500 p-3 text-left transition-colors hover:bg-orange-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-300 sm:gap-4 sm:p-4"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-950/15 sm:h-11 sm:w-11">
+                      <Wrench className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-extrabold">My repair jobs</span>
+                      <span className="mt-0.5 block text-xs text-orange-950/80">View your assigned line-up</span>
+                    </span>
+                    <span className="rounded-full bg-slate-950/15 px-2.5 py-1 text-xs font-black">{myJobs.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule('timer')}
+                    className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-3 text-left transition-colors hover:bg-white/[0.11] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:gap-4 sm:p-4"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-cyan-300 sm:h-11 sm:w-11">
+                      <Clock className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-extrabold">Time in / time out</span>
+                      <span className="mt-0.5 block text-xs text-slate-400">Open your work timer</span>
+                    </span>
+                    <span aria-hidden="true" className="text-lg text-slate-400 transition-transform group-hover:translate-x-1">›</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white flex items-center gap-3">
-            <span>Digital Network Command</span>
-            <span className="text-cyan-400 font-mono text-xl">v2.6</span>
-          </h2>
-          <p className="text-slate-300 text-sm max-w-xl font-medium leading-relaxed">
-            Welcome back, <span className="text-white font-bold">{currentUser?.fullName}</span>. Optical cable infrastructure telemetry stable, live routing active, and field operations secured.
-          </p>
-        </div>
+        </section>
+      ) : (
+        <div className="bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-950 text-white p-8 sm:p-10 rounded-3xl shadow-2xl border border-blue-500/30 flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
+          <div className="absolute right-0 top-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
+          <div className="absolute left-1/3 bottom-0 w-64 h-64 bg-blue-600/10 rounded-full blur-2xl pointer-events-none"></div>
 
-        <div className="flex flex-col sm:flex-row gap-3 relative z-10 shrink-0">
-          {isTechnician ? (
-            <>
-              <button
-                onClick={() => setActiveModule('jobs')}
-                className="px-6 py-4 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white rounded-2xl text-xs font-extrabold shadow-lg shadow-cyan-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer border border-cyan-400/30"
-              >
-                <Wrench className="w-4 h-4 text-cyan-200" /> My Repair Line-up ({myJobs.length})
-              </button>
-              <button
-                onClick={() => setActiveModule('timer')}
-                className="px-6 py-4 bg-white/10 hover:bg-white/20 text-white rounded-2xl text-xs font-extrabold backdrop-blur-md border border-white/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Clock className="w-4 h-4 text-cyan-400" /> Time In / Time Out
-              </button>
-            </>
-          ) : (
+          <div className="space-y-3 relative z-10">
+            <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 rounded-full text-xs font-bold tracking-wide">
+              <Radio className="w-4 h-4 text-cyan-400 animate-pulse" /> GPON Fiber Core: Online (-18.4 dBm Optical Power • 1.2ms Latency)
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white flex items-center gap-3">
+              <span>Digital Network Command</span>
+              <span className="text-cyan-400 font-mono text-xl">v2.6</span>
+            </h2>
+            <p className="text-slate-300 text-sm max-w-xl font-medium leading-relaxed">
+              Welcome back, <span className="text-white font-bold">{currentUser?.fullName}</span>. Optical cable infrastructure telemetry stable, live routing active, and field operations secured.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 relative z-10 shrink-0">
             <div className="bg-white/10 backdrop-blur-md px-6 py-4 rounded-2xl border border-white/15 text-center">
               <p className="text-[10px] uppercase font-bold text-cyan-400 tracking-wider">Active Telemetry Node</p>
               <p className="text-xl font-black text-white font-mono mt-0.5">SECURE-99.8%</p>
             </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* High-Tech Fiber & Digital Network Telemetry Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -182,9 +230,11 @@ export const Dashboard: React.FC = () => {
               Status: <span className="font-semibold text-emerald-600">{gpsStatus}</span>
             </p>
           </div>
-          <span className="px-3.5 py-1.5 bg-blue-100 text-blue-800 font-extrabold rounded-full text-xs">
-            {ongoingJobs.length} Active Field Nodes
-          </span>
+          <div className="flex items-center gap-3 self-end sm:self-auto">
+            <span className="px-3.5 py-1.5 bg-blue-100 text-blue-800 font-extrabold rounded-full text-xs">
+              {ongoingJobs.length} Active Field Nodes
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
