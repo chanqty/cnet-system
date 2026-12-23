@@ -91,13 +91,13 @@ export const isJobCompleted = (status?: string | null): boolean => {
 export const parseTimeToDate = (timeStr: string | null | undefined): Date => {
   if (!timeStr) return new Date();
 
-  // If it's already an ISO string or full date string (e.g. "2026-12-17T16:05:00.000Z")
+  // If it's already an ISO string or full date string
   const parsed = new Date(timeStr);
   if (!isNaN(parsed.getTime())) {
     return parsed;
   }
 
-  // If it's a time string like "09:02 PM" or "21:02" or "04:05 PM"
+  // If it's a formatted time string like "09:21 PM" or "21:21"
   const now = new Date();
   const match = timeStr.match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
   if (match) {
@@ -138,7 +138,7 @@ export const computeStrictShiftEarnings = (timeInStr: string | null | undefined,
   }
 
   if (totalMinutes <= 1) {
-    totalMinutes = 1; // Exactly 1 minute
+    totalMinutes = 1; // Exactly 1 minute if clocked in/out instantly
     const hour = start.getHours();
     const minute = start.getMinutes();
     const ratePerMinute = (hour >= 8 && hour < 11) || (hour === 11 && minute === 0) ? (90 / 60) : (80 / 60);
@@ -222,7 +222,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             priority: o.priority || 'PRIORITY',
             status: o.status || 'AVAILABLE',
             maxSlots: Number(o.max_slots || o.maxSlots || 4),
-            claims: o.claims || []
+            claims: o.claims || [],
+            createdAt: o.created_at
           });
         });
         setOpenRaiseJobs(parsedOrJobs);
@@ -232,27 +233,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const { data: jobData } = await supabase.from('repair_jobs').select('*').order('created_at', { ascending: false });
       let currentRepairJobs: any[] = [];
       if (jobData) {
-        currentRepairJobs = jobData.map((j: any) => ({
-          id: j.id.toString(),
-          jobReference: j.job_reference || j.jobReference,
-          clientName: j.client_name || j.clientName,
-          clientPhone: j.client_phone || j.clientPhone || '+639123456789',
-          address: j.address || 'Field Location',
-          problemDetails: j.problem_details || j.problemDetails,
-          priority: j.priority || 'NORMAL',
-          status: j.status || 'PENDING_ACCEPTANCE',
-          assignedTechnician: j.assigned_technician || j.assignedTechnician,
-          timeIn: j.time_in || j.timeIn,
-          timeInDateObj: j.time_in_date_obj || j.created_at || null,
-          timeOut: j.time_out || j.timeOut,
-          repairNotes: j.repair_notes || j.repairNotes,
-          jobEarnings: Number(j.job_earnings || j.jobEarnings || 0),
-          durationMinutes: Number(j.duration_minutes || j.durationMinutes || 0),
-          isOpenRaise: j.is_open_raise || (j.job_reference ? j.job_reference.includes('OPEN-RAISE') : false)
-        }));
+        currentRepairJobs = jobData.map((j: any) => {
+          const rawTimeInObj = j.time_in_date_obj || j.created_at;
+          const permanentTimeInStr = j.time_in || (rawTimeInObj ? new Date(rawTimeInObj).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '09:00 AM');
+
+          return {
+            id: j.id.toString(),
+            jobReference: j.job_reference || j.jobReference,
+            clientName: j.client_name || j.clientName,
+            clientPhone: j.client_phone || j.clientPhone || '+639123456789',
+            address: j.address || 'Field Location',
+            problemDetails: j.problem_details || j.problemDetails,
+            priority: j.priority || 'NORMAL',
+            status: j.status || 'PENDING_ACCEPTANCE',
+            assignedTechnician: j.assigned_technician || j.assignedTechnician,
+            timeIn: permanentTimeInStr, // Immutable fixed Time In display string
+            timeInDateObj: rawTimeInObj, // Immutable fixed ISO Date object string
+            timeOut: j.time_out || j.timeOut,
+            repairNotes: j.repair_notes || j.repairNotes,
+            jobEarnings: Number(j.job_earnings || j.jobEarnings || 0),
+            durationMinutes: Number(j.duration_minutes || j.durationMinutes || 0),
+            isOpenRaise: j.is_open_raise || (j.job_reference ? j.job_reference.includes('OPEN-RAISE') : false)
+          };
+        });
       }
 
-      // 4. CRITICAL REPAIR LINEUP GUARD: Synthesize missing repair jobs from claims ONLY if openJob is NOT completed!
+      // 4. CRITICAL REPAIR LINEUP GUARD: Synthesize missing repair jobs with FIXED immutable timestamps!
       const synthesizedRepairJobs = [...currentRepairJobs];
       for (const openJob of parsedOrJobs) {
         const claims: string[] = openJob.claims || [];
@@ -268,8 +274,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           );
 
           if (!existsInRepair && !isJobCompleted(openJob.status)) {
-            const now = new Date();
-            const timeNow = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            // FIXED IMMUTABLE TIMESTAMP DERIVED FROM openJob.createdAt SO IT NEVER DRIFTS/RE-GENERATES!
+            const fixedTimeObj = openJob.createdAt ? new Date(openJob.createdAt) : new Date();
+            const fixedTimeStr = fixedTimeObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
             const missingAssignedJob = {
               id: `or-synth-${openJob.id}-${slotIdx}`,
               jobReference: expectedRef,
@@ -280,8 +288,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               priority: openJob.priority,
               status: 'TIMED_IN',
               assignedTechnician: techName,
-              timeIn: timeNow,
-              timeInDateObj: now.toISOString(),
+              timeIn: fixedTimeStr,
+              timeInDateObj: fixedTimeObj.toISOString(),
               isOpenRaise: true
             };
             synthesizedRepairJobs.unshift(missingAssignedJob);
@@ -496,7 +504,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       priority: serverJob.priority || 'PRIORITY',
       status: serverJob.status || 'AVAILABLE',
       maxSlots: Number(serverJob.max_slots || 4),
-      claims: serverJob.claims || []
+      claims: serverJob.claims || [],
+      createdAt: serverJob.created_at
     } : openRaiseJobs.find(j => j.id === jobId);
 
     if (!job) {
@@ -637,23 +646,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return j;
     }));
 
-    // 2. Guaranteed DB payload containing ONLY core columns verified to exist in Supabase
-    const corePayload: any = {
-      status: status,
-      time_out: extraData?.timeOut || '05:00 PM',
-      repair_notes: extraData?.repairNotes || 'Completed',
-      job_earnings: earningsVal
+    // Safe DB payload using verified schema column names ONLY!
+    const safePayload: any = {
+      status: status
     };
+    if (extraData?.timeOut) safePayload.time_out = extraData.timeOut;
+    if (extraData?.repairNotes) safePayload.repair_notes = extraData.repairNotes;
+    if (earningsVal !== undefined) safePayload.job_earnings = earningsVal;
 
     try {
-      // Perform robust update on repair_jobs table matching base reference prefix
+      // 2. Perform robust update on repair_jobs table matching base reference prefix
       const { data: updatedData, error: updateErr } = await supabase
         .from('repair_jobs')
-        .update(corePayload)
+        .update(safePayload)
         .ilike('job_reference', `${baseRef}%`)
         .select();
 
-      // If 0 rows were updated in repair_jobs (synthesized job not yet in DB table)
+      // 3. If 0 rows were updated in repair_jobs (synthesized job not yet in DB table)
       if (!updateErr && (!updatedData || updatedData.length === 0)) {
         await supabase.from('repair_jobs').insert([{
           job_reference: targetRef,
@@ -665,13 +674,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           status: status,
           assigned_technician: target?.assignedTechnician || currentUser?.fullName || 'Technician',
           time_in: target?.timeIn || '09:00 AM',
-          time_out: corePayload.time_out,
-          repair_notes: corePayload.repair_notes,
+          time_out: safePayload.time_out || '05:00 PM',
+          repair_notes: safePayload.repair_notes || 'Completed',
           job_earnings: earningsVal
         }]);
       }
 
-      // Update open_raise_jobs status to COMPLETED if applicable
+      // 4. Update open_raise_jobs status to COMPLETED if applicable
       if (baseRef.startsWith('OPEN-RAISE')) {
         await supabase
           .from('open_raise_jobs')
@@ -682,7 +691,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.error('Supabase repair_jobs status update error:', e);
     }
 
-    // 3. Refresh master state from DB to sync ALL connected clients
+    // 5. Refresh master state from DB to sync ALL connected clients
     await fetchAllFromSupabase();
   };
 
